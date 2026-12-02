@@ -1,0 +1,31 @@
+export type OrderStatus =
+  | "pending_deposit"
+  | "confirmed"
+  | "in_production"
+  | "ready"
+  | "delivered"
+  | "cancelled";
+
+export type DeliveryType = "pickup" | "shipping";
+
+export interface Product {
+  id: number;
+  slug: string;
+  name: string;
+  description: string | null;
+  category: string;
+  base_price: number;
+  lead_time_days: number;
+  active: boolean;
+}
+
+export interface Order {
+  id: number;
+  customer_id: number;
+  status: OrderStatus;
+  delivery_type: DeliveryType;
+  total: number;
+  deposit_due: number;
+  estimated_ready_date: string | null;
+  created_at: string;
+}
