@@ -5,7 +5,10 @@ export const prerender = false;
 
 const draft = await getDraftByToken(Astro.cookies.get("cart")?.value);
 const items = draft ? await listItems(draft.id) : [];
-const total = items.reduce((sum, i) => sum + i.unit_price, 0);
+const total = items.reduce(
+    (sum: number, i: { unit_price: number }) => sum + i.unit_price,
+    0,
+);
 const deposit = Math.round(total * 0.5);
 const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
 ---
@@ -63,14 +66,10 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
                         Teléfono <input name="phone" />
                     </label>
                     <br />
-                    <label>
-                        Entrega
-                        <select name="deliveryType" required>
-                            <option value="pickup">Retiro en taller</option>
-                            <option value="shipping">Envío</option>
-                        </select>
-                    </label>
-                    <br />
+                    <p>
+                        <strong>Entrega:</strong> retiro en taller.
+                    </p>
+                    <input type="hidden" name="deliveryType" value="pickup" />
                     <button type="submit">Confirmar pedido</button>
                 </form>
             </>
@@ -101,10 +100,7 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
                 });
                 const result = await res.json();
                 if (res.ok) {
-                    alert(
-                        `Pedido #${result.orderId} registrado. Seña: $${result.deposit}. El cobro se conecta en el paso 6.`,
-                    );
-                    location.href = "/";
+                    location.href = result.paymentUrl;
                 } else {
                     alert(result.error);
                 }

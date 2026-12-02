@@ -7,4 +7,9 @@ export default defineConfig({
   output: 'server',
   adapter: vercel(),
   integrations: [react()],
+  vite: {
+    server: {
+      allowedHosts: ['squall-elaborate-viewless.ngrok-free.dev'],
+    },
+  },
 });
