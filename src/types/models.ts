@@ -29,3 +29,18 @@ export interface Order {
     estimated_ready_date: string | null;
     created_at: string;
 }
+
+
+export interface OptionChoice {
+    label: string;
+    price_delta: number;
+}
+
+export interface ProductOption {
+    id: number;
+    product_id: number;
+    name: string;
+    kind: "select" | "text";
+    price_delta: number;
+    choices: OptionChoice[] | null;
+}

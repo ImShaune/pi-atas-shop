@@ -1,0 +1,47 @@
+---
+import { sql } from "../../lib/db";
+import Configurator from "../../components/Configurator";
+import type { Product, ProductOption } from "../../types/models";
+
+const { slug } = Astro.params;
+
+const [product] = (await sql`
+  SELECT id, name, description, base_price
+  FROM products
+  WHERE slug = ${slug} AND active = true
+`) as Pick<Product, "id" | "name" | "description" | "base_price">[];
+
+if (!product) {
+  return new Response("Producto no encontrado", { status: 404 });
+}
+
+const rows = (await sql`
+  SELECT id, product_id, name, kind, price_delta, choices
+  FROM product_options
+  WHERE product_id = ${product.id}
+  ORDER BY id
+`) as ProductOption[];
+
+// Neon devuelve NUMERIC como string, así que lo convertimos antes de usarlo.
+const basePrice = Number(product.base_price);
+const options: ProductOption[] = rows.map((o) => ({
+  id: o.id,
+  product_id: o.product_id,
+  name: o.name,
+  kind: o.kind,
+  price_delta: Number(o.price_delta),
+  choices: o.choices,
+}));
+---
+
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="title" content={product.name} />
+  </head>
+  <body>
+    <h1>{product.name}</h1>
+    <p>{product.description}</p>
+    <Configurator client:load basePrice={basePrice} options={options} />
+  </body>
+</html>
