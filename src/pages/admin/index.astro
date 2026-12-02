@@ -1,0 +1,121 @@
+---
+import { sql } from "../../lib/db";
+
+export const prerender = false;
+
+const STATUS_LABELS: Record<string, string> = {
+    pending_deposit: "Esperando seña",
+    confirmed: "Seña pagada",
+    in_production: "En producción",
+    ready: "Listo para retirar",
+    delivered: "Entregado",
+    cancelled: "Cancelado",
+};
+
+const orders = (await sql`
+  SELECT o.id, o.status, o.total, o.deposit_due, o.created_at,
+         c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone
+  FROM orders o
+  LEFT JOIN customers c ON c.id = o.customer_id
+  WHERE o.status <> 'draft'
+  ORDER BY o.created_at DESC
+  LIMIT 100
+`) as {
+    id: number;
+    status: string;
+    total: string;
+    deposit_due: string;
+    created_at: string;
+    customer_name: string | null;
+    customer_email: string | null;
+    customer_phone: string | null;
+}[];
+
+const itemRows = (await sql`
+  SELECT oi.order_id, p.name, oi.options
+  FROM order_items oi
+  JOIN products p ON p.id = oi.product_id
+  WHERE oi.order_id IN (
+    SELECT id FROM orders WHERE status <> 'draft' ORDER BY created_at DESC LIMIT 100
+  )
+  ORDER BY oi.id
+`) as {
+    order_id: number;
+    name: string;
+    options: string | Record<string, string>;
+}[];
+
+const itemsByOrder = new Map<number, string[]>();
+for (const r of itemRows) {
+    const opts: Record<string, string> =
+        typeof r.options === "string" ? JSON.parse(r.options) : r.options;
+    const values = Object.values(opts);
+    const desc = values.length ? `${r.name} (${values.join(", ")})` : r.name;
+    itemsByOrder.set(r.order_id, [
+        ...(itemsByOrder.get(r.order_id) ?? []),
+        desc,
+    ]);
+}
+
+const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
+const fmtDate = (d: string) =>
+    new Date(d).toLocaleString("es-AR", {
+        timeZone: "America/Argentina/Buenos_Aires",
+    });
+const changeable = Object.entries(STATUS_LABELS).filter(
+    ([k]) => k !== "pending_deposit",
+);
+---
+
+<html lang="es">
+    <head>
+        <meta charset="utf-8" />
+        <title>Pedidos</title>
+    </head>
+    <body>
+        <h1>Pedidos</h1>
+        <form method="POST" action="/api/admin/logout">
+            <button type="submit">Salir</button>
+        </form>
+
+        {orders.length === 0 && <p>Todavía no hay pedidos.</p>}
+
+        {orders.map((o) => (
+            <section>
+                <h2>
+                    Pedido #{o.id}: {STATUS_LABELS[o.status] ?? o.status}
+                </h2>
+                <p>{fmtDate(o.created_at)}</p>
+                <p>
+                    <strong>{o.customer_name}</strong> · {o.customer_email} ·{" "}
+                    {o.customer_phone ?? "sin teléfono"}
+                </p>
+                <ul>
+                    {(itemsByOrder.get(o.id) ?? []).map((d) => (
+                        <li>{d}</li>
+                    ))}
+                </ul>
+                <p>
+                    Total: {fmt(o.total)} · Seña: {fmt(o.deposit_due)}
+                </p>
+
+                {o.status === "pending_deposit" ? (
+                    <p>Esperando el pago de la seña.</p>
+                ) : (
+                    <form method="POST" action="/api/admin/orders/status">
+                        <input type="hidden" name="id" value={o.id} />
+                        <select name="status">
+                            {changeable.map(([k, label]) => (
+                                <option value={k} selected={k === o.status}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                        <button type="submit">Actualizar</button>
+                    </form>
+                )}
+                <hr />
+            </section>
+        ))}
+    </body>
+</html>

@@ -1,0 +1,19 @@
+---
+export const prerender = false;
+const failed = Astro.url.searchParams.has("error");
+---
+
+<html lang="es">
+    <head>
+        <meta charset="utf-8" />
+        <title>Acceso al panel</title>
+    </head>
+    <body>
+        <h1>Acceso al panel</h1>
+        {failed && <p>Contraseña incorrecta</p>}
+        <form method="POST" action="/api/admin/login">
+            <input type="password" name="password" required />
+            <button type="submit">Entrar</button>
+        </form>
+    </body>
+</html>
