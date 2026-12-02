@@ -1,0 +1,56 @@
+---
+import { sql } from "../lib/db";
+
+export const prerender = false;
+
+const orderId = Number(Astro.url.searchParams.get("pedido"));
+let status: string | null = null;
+
+if (orderId) {
+    const rows =
+        (await sql`SELECT status FROM orders WHERE id = ${orderId}`) as {
+            status: string;
+        }[];
+    status = rows[0]?.status ?? null;
+}
+
+const confirmed = status === "confirmed";
+---
+
+<html lang="es">
+    <head>
+        <meta charset="utf-8" />
+        <title>Gracias por tu pedido</title>
+    </head>
+    <body>
+        {!orderId || !status ? (
+            <>
+                <h1>No encontramos tu pedido</h1>
+                <p>
+                    <a href="/">Volver al catálogo</a>
+                </p>
+            </>
+        ) : confirmed ? (
+            <>
+                <h1>¡Gracias por tu pedido!</h1>
+                <p>
+                    Recibimos tu seña. Tu número de pedido es{" "}
+                    <strong>#{orderId}</strong>.
+                </p>
+                <p>
+                    Te avisamos por email cuando tu piñata esté lista para
+                    retirar.
+                </p>
+            </>
+        ) : (
+            <>
+                <h1>Estamos confirmando tu pago</h1>
+                <p>
+                    Tu pedido es <strong>#{orderId}</strong>. Mercado Pago puede
+                    tardar unos minutos en avisarnos. Recargá la página en un
+                    rato.
+                </p>
+            </>
+        )}
+    </body>
+</html>

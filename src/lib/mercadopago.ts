@@ -1,4 +1,4 @@
-import { MercadoPagoConfig, Preference, Payment } from "mercadopago";
+import { MercadoPagoConfig, Preference, Payment, MerchantOrder } from "mercadopago";
 
 const accessToken = import.meta.env.MP_ACCESS_TOKEN;
 const siteUrl = import.meta.env.PUBLIC_SITE_URL;
@@ -13,6 +13,8 @@ export async function createDepositPreference(params: {
     amount: number;
     customerEmail: string;
 }) {
+    const returnUrl = `${siteUrl}/gracias?pedido=${params.orderId}`;
+
     const preference = await new Preference(client).create({
         body: {
             items: [
@@ -27,6 +29,12 @@ export async function createDepositPreference(params: {
             payer: { email: params.customerEmail },
             external_reference: String(params.orderId),
             notification_url: `${siteUrl}/api/mp/webhook`,
+            back_urls: {
+                success: returnUrl,
+                failure: returnUrl,
+                pending: returnUrl,
+            },
+            auto_return: "approved",
         },
     });
 
@@ -38,4 +46,8 @@ export async function createDepositPreference(params: {
 
 export async function getPayment(paymentId: string) {
     return new Payment(client).get({ id: paymentId });
+}
+
+export async function getMerchantOrder(merchantOrderId: string) {
+    return new MerchantOrder(client).get({ merchantOrderId });
 }
