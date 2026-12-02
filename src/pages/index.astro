@@ -1,11 +1,38 @@
 ---
-import Welcome from '../components/Welcome.astro';
-import Layout from '../layouts/Layout.astro';
+import { sql } from "../lib/db";
+import type { Product } from "../types/models";
 
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+export const prerender = false;
+
+const products = (await sql`
+  SELECT id, slug, name, description, category, base_price
+  FROM products
+  WHERE active = true
+  ORDER BY id
+`) as Pick<
+	Product,
+	"id" | "slug" | "name" | "description" | "category" | "base_price"
+>[];
 ---
 
-<Layout>
-	<Welcome />
-</Layout>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<title>Piñatas a pedido</title>
+	</head>
+	<body>
+		<h1>Piñatas a pedido</h1>
+
+		<ul>
+			{products.map((p) => (
+				<li>
+					<a href={`/productos/${p.slug}`}>
+						<strong>{p.name}</strong>
+					</a>
+					<p>{p.description}</p>
+					<p>Desde ${Number(p.base_price).toLocaleString("es-AR")}</p>
+				</li>
+			))}
+		</ul>
+	</body>
+</html>

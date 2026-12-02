@@ -3,6 +3,8 @@ import { sql } from "../../lib/db";
 import Configurator from "../../components/Configurator";
 import type { Product, ProductOption } from "../../types/models";
 
+export const prerender = false;
+
 const { slug } = Astro.params;
 
 const [product] = (await sql`
@@ -37,11 +39,16 @@ const options: ProductOption[] = rows.map((o) => ({
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="title" content={product.name} />
+    <title>{product.name}</title>
   </head>
   <body>
     <h1>{product.name}</h1>
     <p>{product.description}</p>
-    <Configurator client:load basePrice={basePrice} options={options} />
+    <Configurator
+      client:load
+      productId={product.id}
+      basePrice={basePrice}
+      options={options}
+    />
   </body>
 </html>

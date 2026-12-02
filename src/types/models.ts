@@ -1,4 +1,5 @@
 export type OrderStatus =
+    | "draft"
     | "pending_deposit"
     | "confirmed"
     | "in_production"
@@ -21,9 +22,9 @@ export interface Product {
 
 export interface Order {
     id: number;
-    customer_id: number;
+    customer_id: number | null;
     status: OrderStatus;
-    delivery_type: DeliveryType;
+    delivery_type: DeliveryType | null;
     total: number;
     deposit_due: number;
     estimated_ready_date: string | null;
