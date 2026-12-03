@@ -32,15 +32,23 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
             ← Volver
         </a>
 
-        <header class="intro">
+        <header class="hero">
             <span class="eyebrow">Hecha a tu medida</span>
             <h1>Personalizar: {category.name}</h1>
             {priceText && <p class="price-note">{priceText}</p>}
-            <p class="lead">
-                Contanos qué querés y, si tenés una foto de referencia, subila.
-                Te vamos a escribir por WhatsApp para coordinar.
-            </p>
         </header>
+
+        <ol class="steps" aria-label="Pasos del pedido">
+            <li>
+                <span class="step-num">1</span>Contá tu idea
+            </li>
+            <li>
+                <span class="step-num">2</span>Subí una referencia
+            </li>
+            <li>
+                <span class="step-num">3</span>Enviá por WhatsApp
+            </li>
+        </ol>
 
         <form
             id="custom-form"
@@ -53,17 +61,24 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
                 <label class="field-label" for="detail">
                     Describí tu idea
                 </label>
-                <textarea
-                    id="detail"
-                    name="detail"
-                    rows="6"
-                    maxlength="600"
-                    required
-                    placeholder="Ej: tubo con la cara de mi vecina, colores rosa y dorado, para un cumple de 7 años"
-                ></textarea>
-                <span class="char-count" id="char-count">
-                    0/600
-                </span>
+                <div class="textbox">
+                    <textarea
+                        id="detail"
+                        name="detail"
+                        rows="6"
+                        maxlength="600"
+                        required
+                        placeholder="Ej: tubo con la cara de mi vecina, colores rosa y dorado, para un cumple de 7 años"
+                    ></textarea>
+                    <div class="textbox-foot">
+                        <span class="char-count" id="char-count">
+                            0/600
+                        </span>
+                        <span class="progress">
+                            <span class="progress-bar" id="progress-bar"></span>
+                        </span>
+                    </div>
+                </div>
             </div>
 
             <div class="field">
@@ -103,7 +118,7 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
 
             <button
                 type="submit"
-                class="btn btn-primary btn-block"
+                class="btn btn-send btn-block"
                 id="custom-submit"
                 disabled
             >
@@ -170,9 +185,13 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
 
             const form = ta.closest("form") as HTMLFormElement;
             const count = document.getElementById("char-count");
+            const bar = document.getElementById("progress-bar");
             const submit =
                 form.querySelector<HTMLButtonElement>("#custom-submit");
+
             if (count) count.textContent = `${ta.value.length}/600`;
+            if (bar)
+                bar.style.width = `${Math.min(100, (ta.value.length / 600) * 100)}%`;
             if (submit) submit.disabled = ta.value.trim().length < 10;
         });
 
@@ -281,10 +300,21 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         color: var(--color-primary);
     }
 
-    .intro {
+    /* Encabezado con identidad */
+    .hero {
         display: grid;
         gap: var(--space-xs);
+        padding: var(--space-xl);
         margin-bottom: var(--space-lg);
+        border-radius: var(--radius-lg);
+        background: linear-gradient(
+            135deg,
+            var(--color-primary) 0%,
+            #ff9f5a 55%,
+            var(--color-accent) 100%
+        );
+        color: #fff;
+        box-shadow: 0 12px 30px rgba(255, 92, 138, 0.25);
     }
     .eyebrow {
         justify-self: start;
@@ -292,32 +322,62 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         font-weight: 800;
         letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: var(--color-ink);
-        background: var(--color-accent);
+        background: rgba(255, 255, 255, 0.25);
         padding: 4px 12px;
         border-radius: var(--radius-pill);
     }
-    .intro h1 {
+    .hero h1 {
         margin: 0;
+        color: #fff;
+        font-size: clamp(1.75rem, 4vw, 2.5rem);
     }
     .price-note {
+        margin: 0;
         font-family: var(--font-display);
         font-size: 1.25rem;
         font-weight: 600;
-        color: var(--color-primary);
-        margin: 0;
-    }
-    .lead {
-        color: var(--color-muted);
-        margin: 0;
     }
 
+    /* Pasos */
+    .steps {
+        list-style: none;
+        margin: 0 0 var(--space-lg);
+        padding: 0;
+        display: grid;
+        gap: var(--space-sm);
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    }
+    .steps li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        padding: var(--space-sm) var(--space-md);
+        background: var(--color-canvas);
+        border-radius: var(--radius-pill);
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--color-ink);
+        box-shadow: 0 2px 8px rgba(45, 42, 74, 0.06);
+    }
+    .step-num {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--color-accent);
+        color: var(--color-ink);
+        font-size: 13px;
+        font-weight: 800;
+    }
+
+    /* Formulario */
     .form {
         display: grid;
         gap: var(--space-lg);
         padding: var(--space-xl);
     }
-
     .field {
         display: grid;
         gap: 8px;
@@ -333,32 +393,77 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         color: var(--color-muted);
     }
 
-    .form textarea {
-        padding: 14px 16px;
-        border: 2px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-surface);
-        font: inherit;
-        color: var(--color-ink);
-        resize: vertical;
-        min-height: 140px;
+    /* Caja de texto */
+    .textbox {
+        display: grid;
+        gap: 8px;
+        padding: 16px 18px 12px;
+        border-radius: 20px;
+        border: 2px solid transparent;
+        background: #fff7f0;
+        box-shadow: inset 0 2px 6px rgba(45, 42, 74, 0.06);
         transition:
             border-color 0.2s ease,
-            background-color 0.2s ease;
+            background-color 0.2s ease,
+            box-shadow 0.2s ease;
     }
-    .form textarea::placeholder {
-        color: var(--color-muted);
-    }
-    .form textarea:focus {
-        outline: none;
+    .textbox:focus-within {
         border-color: var(--color-primary);
         background: var(--color-canvas);
+        box-shadow: 0 0 0 5px rgba(255, 92, 138, 0.15);
+    }
+    .textbox textarea {
+        width: 100%;
+        min-height: 140px;
+        padding: 0;
+        border: none;
+        outline: none;
+        background: transparent;
+        resize: none;
+        font: inherit;
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--color-ink);
+    }
+    .textbox textarea::placeholder {
+        color: #b5b0c9;
+        font-style: italic;
     }
 
+    .textbox-foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-md);
+        padding-top: 10px;
+        border-top: 1px dashed rgba(45, 42, 74, 0.12);
+    }
     .char-count {
-        justify-self: end;
-        font-size: 12px;
+        font-family: var(--font-display);
+        font-size: 13px;
+        font-weight: 600;
         color: var(--color-muted);
+        white-space: nowrap;
+    }
+    .progress {
+        flex: 1;
+        max-width: 140px;
+        height: 6px;
+        border-radius: var(--radius-pill);
+        background: rgba(45, 42, 74, 0.08);
+        overflow: hidden;
+    }
+    .progress-bar {
+        display: block;
+        width: 0;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(
+            90deg,
+            var(--color-primary),
+            var(--color-accent)
+        );
+        transition: width 0.2s ease;
     }
 
     .visually-hidden {
@@ -370,32 +475,31 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         white-space: nowrap;
     }
 
+    /* Zona de imagen */
     .dropzone {
         position: relative;
         display: grid;
         justify-items: center;
         align-content: center;
         gap: 6px;
-        min-height: 160px;
+        min-height: 180px;
         padding: var(--space-lg);
-        border: 2px dashed var(--color-border);
+        border: 2px dashed #f2b8cb;
         border-radius: var(--radius-lg);
-        background: var(--color-surface);
+        background: linear-gradient(160deg, #fff1f5 0%, #fff8ec 100%);
         text-align: center;
         cursor: pointer;
+        overflow: hidden;
         transition:
             border-color 0.2s ease,
-            background-color 0.2s ease,
-            transform 0.2s ease;
-        overflow: hidden;
+            transform 0.2s ease,
+            box-shadow 0.2s ease;
     }
     .dropzone:hover,
     .dropzone:focus-within {
         border-color: var(--color-primary);
-        background: #fff1f5;
-    }
-    .dropzone:active {
-        transform: scale(0.99);
+        box-shadow: 0 8px 20px rgba(255, 92, 138, 0.15);
+        transform: translateY(-2px);
     }
     .dropzone.has-file {
         border-style: solid;
@@ -404,12 +508,12 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
     }
 
     .dropzone-icon {
-        font-size: 36px;
+        font-size: 48px;
         line-height: 1;
     }
     .dropzone-text {
         font-family: var(--font-display);
-        font-size: 1.1rem;
+        font-size: 1.15rem;
         font-weight: 600;
         color: var(--color-ink);
         word-break: break-all;
@@ -420,22 +524,21 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
     }
 
     .preview {
-        position: absolute;
-        inset: 0;
         width: 100%;
-        height: 100%;
+        max-height: 220px;
         object-fit: cover;
-        opacity: 0.35;
+        border-radius: var(--radius-md);
+        margin-bottom: 8px;
     }
     .dropzone.has-file .dropzone-icon,
     .dropzone.has-file .dropzone-hint {
-        position: relative;
+        display: none;
     }
     .dropzone.has-file .dropzone-text {
-        position: relative;
-        background: var(--color-canvas);
         padding: 4px 12px;
         border-radius: var(--radius-pill);
+        background: var(--color-surface);
+        font-size: 14px;
     }
 
     .remove-image {
@@ -451,6 +554,22 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
     }
     .remove-image:hover {
         text-decoration: underline;
+    }
+
+    /* Botón de envío */
+    .btn-send {
+        background: linear-gradient(135deg, #25d366, #128c7e);
+        color: #fff;
+        box-shadow: 0 4px 12px rgba(18, 140, 126, 0.18);
+    }
+    .btn-send:hover:not(:disabled) {
+        background: linear-gradient(135deg, #20bd5a, #0f7a6e);
+        box-shadow: 0 6px 16px rgba(18, 140, 126, 0.25);
+    }
+    .btn-send:disabled {
+        background: var(--color-border);
+        color: var(--color-muted);
+        box-shadow: none;
     }
 
     .error {

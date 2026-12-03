@@ -2,6 +2,7 @@
 import Base from "../../layouts/Base.astro";
 import { sql } from "../../lib/db";
 import { buildWaLink } from "../../lib/whatsapp";
+import { CATEGORIES } from "../../lib/categories";
 
 export const prerender = false;
 
@@ -14,12 +15,34 @@ const STATUS_LABELS: Record<string, string> = {
     cancelled: "Cancelado",
 };
 
+// Filtros desde la URL. Solo aceptamos valores conocidos.
+const params = Astro.url.searchParams;
+const q = (params.get("q") ?? "").trim().slice(0, 60);
+const status = Object.keys(STATUS_LABELS).includes(params.get("status") ?? "")
+    ? (params.get("status") as string)
+    : "";
+const category = CATEGORIES.some((c) => c.slug === params.get("category"))
+    ? (params.get("category") as string)
+    : "";
+const like = `%${q}%`;
+
+const orderIdRaw = (params.get("pedido") ?? "").replace(/\D/g, "").slice(0, 9);
+const orderId = orderIdRaw !== "" ? Number(orderIdRaw) : 0;
+
 const orders = (await sql`
   SELECT o.id, o.status, o.total, o.deposit_due, o.created_at,
          c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone
   FROM orders o
   LEFT JOIN customers c ON c.id = o.customer_id
   WHERE o.status <> 'draft'
+    AND (${status} = '' OR o.status = ${status})
+    AND (${category} = '' OR EXISTS (
+          SELECT 1 FROM order_items oi
+          JOIN products p ON p.id = oi.product_id
+          WHERE oi.order_id = o.id AND p.category = ${category}
+        ))
+    AND (${q} = '' OR c.name ILIKE ${like} OR c.email ILIKE ${like} OR c.phone ILIKE ${like})
+    AND (${orderId} = 0 OR o.id = ${orderId})
   ORDER BY o.created_at DESC
   LIMIT 100
 `) as {
@@ -43,19 +66,22 @@ const optionNames = new Map<string, string>(
     ).map((r) => [String(r.id), r.name]),
 );
 
-const itemRows = (await sql`
-  SELECT oi.order_id, p.name, oi.options
-  FROM order_items oi
-  JOIN products p ON p.id = oi.product_id
-  WHERE oi.order_id IN (
-    SELECT id FROM orders WHERE status <> 'draft' ORDER BY created_at DESC LIMIT 100
-  )
-  ORDER BY oi.id
-`) as {
+// Solo buscamos las líneas de los pedidos que se están mostrando.
+const orderIds = orders.map((o) => o.id);
+let itemRows: {
     order_id: number;
     name: string;
     options: string | Record<string, string>;
-}[];
+}[] = [];
+if (orderIds.length > 0) {
+    itemRows = (await sql`
+    SELECT oi.order_id, p.name, oi.options
+    FROM order_items oi
+    JOIN products p ON p.id = oi.product_id
+    WHERE oi.order_id = ANY(${orderIds})
+    ORDER BY oi.id
+  `) as typeof itemRows;
+}
 
 type ItemView = { name: string; details: string[] };
 const itemsByOrder = new Map<number, ItemView[]>();
@@ -83,6 +109,15 @@ for (const o of orders) {
     if (link) waLinks.set(o.id, link);
 }
 
+// Indicadores del encabezado: qué producir, qué está listo y cuánto falta cobrar.
+const toProduce = orders.filter(
+    (o) => o.status === "confirmed" || o.status === "in_production",
+).length;
+const readyCount = orders.filter((o) => o.status === "ready").length;
+const toCollect = orders
+    .filter((o) => ["confirmed", "in_production", "ready"].includes(o.status))
+    .reduce((sum, o) => sum + (Number(o.total) - Number(o.deposit_due)), 0);
+
 const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
 const fmtDate = (d: string) =>
     new Date(d).toLocaleString("es-AR", {
@@ -95,47 +130,141 @@ const fmtDate = (d: string) =>
 const changeable = Object.entries(STATUS_LABELS).filter(
     ([k]) => k !== "pending_deposit",
 );
+const hasFilters =
+    q !== "" || status !== "" || category !== "" || orderId !== 0;
 ---
 
 <Base title="Panel de pedidos">
-    <section class="section container">
-        <div class="panel-head">
-            <h1>Pedidos</h1>
+    <div class="panel">
+        <header class="panel-top">
+            <div>
+                <p class="brand">Manos Mágicas</p>
+                <h1>Pedidos</h1>
+            </div>
             <form method="POST" action="/api/admin/logout">
                 <button type="submit" class="btn btn-secondary btn-small">
                     Salir
                 </button>
             </form>
-        </div>
+        </header>
 
-        {orders.length === 0 && <p class="empty">Todavía no hay pedidos.</p>}
+        <section class="stats" aria-label="Resumen">
+            <div class="stat">
+                <span class="stat-value">{toProduce}</span>
+                <span class="stat-label">Para producir</span>
+            </div>
+            <div class="stat">
+                <span class="stat-value">{readyCount}</span>
+                <span class="stat-label">Listos para retirar</span>
+            </div>
+            <div class="stat stat-accent">
+                <span class="stat-value">{fmt(toCollect)}</span>
+                <span class="stat-label">Saldo por cobrar</span>
+            </div>
+        </section>
+
+        <form method="GET" action="/admin" class="filters">
+            <label class="f-order">
+                <span>Pedido</span>
+                <input
+                    type="text"
+                    name="pedido"
+                    id="pedido-input"
+                    value={orderIdRaw}
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    maxlength="9"
+                    autocomplete="off"
+                    placeholder="Ej: 67🤪"
+                    class="field-control"
+                />
+            </label>
+
+            <label class="f-search">
+                <span>Cliente</span>
+                <input
+                    type="search"
+                    name="q"
+                    value={q}
+                    maxlength="60"
+                    placeholder="Nombre, email o teléfono"
+                    class="field-control"
+                />
+            </label>
+
+            <label>
+                <span>Estado</span>
+                <select name="status" class="field-control">
+                    <option value="">Todos</option>
+                    {Object.entries(STATUS_LABELS).map(([k, label]) => (
+                        <option value={k} selected={k === status}>
+                            {label}
+                        </option>
+                    ))}
+                </select>
+            </label>
+
+            <label>
+                <span>Categoría</span>
+                <select name="category" class="field-control">
+                    <option value="">Todas</option>
+                    {CATEGORIES.filter((c) => c.slug !== "personalizadas").map(
+                        (c) => (
+                            <option
+                                value={c.slug}
+                                selected={c.slug === category}
+                            >
+                                {c.name}
+                            </option>
+                        ),
+                    )}
+                </select>
+            </label>
+
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary btn-small">
+                    Filtrar
+                </button>
+                {hasFilters && (
+                    <a href="/admin" class="btn btn-secondary btn-small">
+                        Limpiar
+                    </a>
+                )}
+            </div>
+        </form>
+
+        <p class="count">
+            {orders.length === 0
+                ? "Sin resultados"
+                : `${orders.length} ${orders.length === 1 ? "pedido" : "pedidos"}${hasFilters ? " con los filtros elegidos" : ""}`}
+        </p>
+
+        {orders.length === 0 && (
+            <div class="empty">
+                {hasFilters
+                    ? "No hay pedidos que coincidan con la búsqueda."
+                    : "Todavía no hay pedidos."}
+            </div>
+        )}
 
         <div class="orders">
             {orders.map((o) => (
-                <article class="ticket order" data-status={o.status}>
-                    <p class="ticket-title">PIÑATAS A PEDIDO</p>
-                    <p class="ticket-sub">Comprobante de pedido</p>
-                    <hr class="dashed" />
-
-                    <header class="ticket-head">
+                <article class={`order status-${o.status}`}>
+                    <header class="order-head">
                         <div>
-                            <h2>Pedido #{o.id}</h2>
+                            <h2>#{o.id}</h2>
                             <p class="date">{fmtDate(o.created_at)}</p>
                         </div>
-                        <span class={`status status-${o.status}`}>
+                        <span class={`pill status-${o.status}`}>
                             {STATUS_LABELS[o.status] ?? o.status}
                         </span>
                     </header>
-
-                    <hr class="dashed" />
 
                     <div class="customer">
                         <strong>{o.customer_name}</strong>
                         <span>{o.customer_email}</span>
                         <span>{o.customer_phone ?? "Sin teléfono"}</span>
                     </div>
-
-                    <hr class="dashed" />
 
                     <ul class="items">
                         {(itemsByOrder.get(o.id) ?? []).map((it) => (
@@ -148,24 +277,53 @@ const changeable = Object.entries(STATUS_LABELS).filter(
                         ))}
                     </ul>
 
-                    <hr class="dashed" />
+                    <dl class="money">
+                        <div>
+                            <dt>Total</dt>
+                            <dd>{fmt(o.total)}</dd>
+                        </div>
+                        <div>
+                            <dt>
+                                {o.status === "pending_deposit"
+                                    ? "Seña a pagar"
+                                    : o.status === "cancelled"
+                                      ? "Seña recibida"
+                                      : "Seña pagada"}
+                            </dt>
+                            <dd>{fmt(o.deposit_due)}</dd>
+                        </div>
+                        {o.status !== "pending_deposit" &&
+                            o.status !== "cancelled" && (
+                                <div
+                                    class={
+                                        o.status === "delivered"
+                                            ? "paid"
+                                            : "balance"
+                                    }
+                                >
+                                    <dt>
+                                        {o.status === "delivered"
+                                            ? "Pago de retiro cobrado"
+                                            : "Pago al retirar"}
+                                    </dt>
+                                    <dd>
+                                        {fmt(
+                                            Number(o.total) -
+                                                Number(o.deposit_due),
+                                        )}
+                                    </dd>
+                                </div>
+                            )}
+                    </dl>
 
-                    <div class="row">
-                        <span>Total</span>
-                        <span>{fmt(o.total)}</span>
-                    </div>
-                    <div class="row">
-                        <span>Seña pagada</span>
-                        <span>{fmt(o.deposit_due)}</span>
-                    </div>
-                    <div class="row balance">
-                        <span>Saldo al retirar</span>
-                        <span>
-                            {fmt(Number(o.total) - Number(o.deposit_due))}
-                        </span>
-                    </div>
+                    {o.status === "cancelled" && (
+                        <p class="note">
+                            Pedido cancelado. Revisá si corresponde devolver la
+                            seña.
+                        </p>
+                    )}
 
-                    <div class="actions">
+                    <footer class="order-actions">
                         {o.status === "pending_deposit" ? (
                             <p class="note">Esperando el pago de la seña.</p>
                         ) : (
@@ -175,7 +333,11 @@ const changeable = Object.entries(STATUS_LABELS).filter(
                                 class="status-form"
                             >
                                 <input type="hidden" name="id" value={o.id} />
-                                <select name="status" class="field-control">
+                                <select
+                                    name="status"
+                                    class="field-control"
+                                    aria-label="Cambiar estado"
+                                >
                                     {changeable.map(([k, label]) => (
                                         <option
                                             value={k}
@@ -189,166 +351,247 @@ const changeable = Object.entries(STATUS_LABELS).filter(
                                     type="submit"
                                     class="btn btn-primary btn-small"
                                 >
-                                    Actualizar
+                                    Guardar
                                 </button>
                             </form>
                         )}
 
-                        <div class="btn-row">
-                            {waLinks.has(o.id) && (
-                                <a
-                                    href={waLinks.get(o.id)}
-                                    target="_blank"
-                                    rel="noopener"
-                                    class="btn btn-accent btn-small"
-                                >
-                                    Avisar por WhatsApp
-                                </a>
-                            )}
-                        </div>
-                    </div>
+                        {waLinks.has(o.id) && (
+                            <a
+                                href={waLinks.get(o.id)}
+                                target="_blank"
+                                rel="noopener"
+                                class="btn btn-accent btn-small btn-wide"
+                            >
+                                Avisar por WhatsApp
+                            </a>
+                        )}
+                    </footer>
                 </article>
             ))}
         </div>
-    </section>
+    </div>
 </Base>
 
+<script>
+    const input = document.getElementById(
+        "pedido-input",
+    ) as HTMLInputElement | null;
+    input?.addEventListener("input", () => {
+        input.value = input.value.replace(/\D/g, "");
+    });
+</script>
+
 <style>
-    .panel-head {
+    .panel {
+        width: min(1200px, 100% - 2 * var(--space-lg));
+        margin-inline: auto;
+        padding-block: var(--space-xl) var(--space-section);
+        display: grid;
+        gap: var(--space-lg);
+    }
+
+    /* Encabezado */
+    .panel-top {
         display: flex;
         justify-content: space-between;
-        align-items: center;
+        align-items: flex-end;
         gap: var(--space-md);
-        margin-bottom: var(--space-lg);
     }
+    .brand {
+        margin: 0 0 4px;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--color-primary);
+    }
+    .panel-top h1 {
+        margin: 0;
+    }
+
+    /* Indicadores */
+    .stats {
+        display: grid;
+        gap: var(--space-md);
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    }
+    .stat {
+        display: grid;
+        gap: 4px;
+        padding: var(--space-md) var(--space-lg);
+        background: var(--color-canvas);
+        border-radius: var(--radius-lg);
+        box-shadow: 0 2px 8px rgba(45, 42, 74, 0.06);
+    }
+    .stat-value {
+        font-family: var(--font-display);
+        font-size: 1.75rem;
+        font-weight: 600;
+        color: var(--color-ink);
+        line-height: 1.1;
+    }
+    .stat-label {
+        font-size: 13px;
+        color: var(--color-muted);
+    }
+    .stat-accent .stat-value {
+        color: var(--color-primary);
+    }
+
+    /* Filtros */
+    .filters {
+        display: grid;
+        gap: var(--space-md);
+        grid-template-columns: 1fr;
+        align-items: end;
+        padding: var(--space-md) var(--space-lg);
+        background: var(--color-canvas);
+        border-radius: var(--radius-lg);
+        box-shadow: 0 2px 8px rgba(45, 42, 74, 0.06);
+    }
+    @media (min-width: 900px) {
+        .filters {
+            grid-template-columns: 1fr 2fr 1fr 1fr auto;
+        }
+    }
+    .filters label {
+        display: grid;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+    }
+    .filter-actions {
+        display: flex;
+        gap: var(--space-sm);
+        flex-wrap: wrap;
+    }
+    .count {
+        margin: calc(var(--space-md) * -1) 0 0;
+        font-size: 14px;
+        color: var(--color-muted);
+    }
+
+    /* Pedidos */
     .orders {
         display: grid;
         gap: var(--space-lg);
-        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
     }
-
-    /* Tarjeta con forma de comprobante */
-    .ticket {
+    .order {
         position: relative;
         display: grid;
         gap: var(--space-md);
         align-content: start;
-        background: #fffdf7;
-        font-family: ui-monospace, "Courier New", monospace;
-        color: var(--color-ink);
         padding: var(--space-lg);
-        padding-bottom: 28px;
-        border-radius: var(--radius-md);
-        box-shadow: 0 4px 12px rgba(45, 42, 74, 0.08);
+        padding-left: calc(var(--space-lg) + 6px);
+        background: var(--color-canvas);
+        border-radius: var(--radius-lg);
+        box-shadow: 0 2px 8px rgba(45, 42, 74, 0.06);
+        overflow: hidden;
     }
-    .ticket::after {
+    /* Franja de color según el estado */
+    .order::before {
         content: "";
         position: absolute;
         left: 0;
-        right: 0;
-        bottom: -10px;
-        height: 10px;
-        background: radial-gradient(
-                circle at 10px 0,
-                transparent 8px,
-                #fffdf7 8.5px
-            )
-            0 0 / 20px 10px repeat-x;
+        top: 0;
+        bottom: 0;
+        width: 6px;
+        background: var(--stripe, var(--color-border));
+    }
+    .order.status-pending_deposit {
+        --stripe: var(--color-border);
+    }
+    .order.status-confirmed {
+        --stripe: #3fb866;
+    }
+    .order.status-in_production {
+        --stripe: var(--color-accent);
+    }
+    .order.status-ready {
+        --stripe: var(--color-secondary);
+    }
+    .order.status-delivered {
+        --stripe: #9a96b3;
+    }
+    .order.status-cancelled {
+        --stripe: var(--color-error);
     }
 
-    .ticket-title {
-        text-align: center;
-        font-family: var(--font-display);
-        font-size: 1.1rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        margin: 0;
-        color: var(--color-ink);
-    }
-    .ticket-sub {
-        text-align: center;
-        font-size: 12px;
-        color: var(--color-muted);
-        margin: 2px 0 0;
-    }
-    .dashed {
-        border: 0;
-        border-top: 1px dashed #c9c2b4;
-        margin: 0;
-    }
-
-    .ticket-head {
+    .order-head {
         display: flex;
         justify-content: space-between;
-        align-items: center;
+        align-items: flex-start;
         gap: var(--space-sm);
     }
-    .ticket-head h2 {
-        font-family: var(--font-display);
-        font-size: 1.25rem;
+    .order-head h2 {
+        font-size: 1.5rem;
         margin: 0;
     }
     .date {
-        margin: 0;
+        margin: 2px 0 0;
         font-size: 12px;
         color: var(--color-muted);
     }
 
-    .status {
-        padding: 4px 10px;
+    .pill {
+        padding: 4px 12px;
         border-radius: var(--radius-pill);
         font-size: 12px;
         font-weight: 700;
         white-space: nowrap;
-        font-family: var(--font-body);
         background: var(--color-surface);
-        color: var(--color-ink);
+        color: var(--color-body);
     }
-    .status-confirmed {
+    .pill.status-confirmed {
         background: #e3f8e8;
         color: #1f7a3a;
     }
-    .status-in_production {
+    .pill.status-in_production {
         background: #fff3c4;
         color: #7a5b00;
     }
-    .status-ready {
+    .pill.status-ready {
         background: #dff3fb;
         color: #155e75;
     }
-    .status-delivered {
+    .pill.status-delivered {
         background: #ececf4;
         color: var(--color-body);
     }
-    .status-cancelled {
+    .pill.status-cancelled {
         background: #fde8ec;
         color: var(--color-error);
-    }
-    .status-pending_deposit {
-        background: var(--color-surface);
-        color: var(--color-muted);
     }
 
     .customer {
         display: grid;
         gap: 2px;
-        font-size: 13px;
+        font-size: 14px;
+        color: var(--color-body);
     }
     .customer strong {
-        font-size: 14px;
+        color: var(--color-ink);
+        font-size: 15px;
     }
 
     .items {
         list-style: none;
         margin: 0;
-        padding: 0;
+        padding: var(--space-sm) 0 0;
+        border-top: 1px solid var(--color-border);
         display: grid;
         gap: 8px;
-        font-size: 13px;
+        font-size: 14px;
     }
     .items li {
         display: grid;
         gap: 2px;
+        color: var(--color-ink);
     }
     .detail {
         display: block;
@@ -357,27 +600,48 @@ const changeable = Object.entries(STATUS_LABELS).filter(
         white-space: pre-wrap;
     }
 
-    .row {
+    /* Montos */
+    .money {
+        margin: 0;
+        display: grid;
+        gap: 6px;
+        padding: var(--space-sm) var(--space-md);
+        background: var(--color-surface);
+        border-radius: var(--radius-md);
+    }
+    .money div {
         display: flex;
         justify-content: space-between;
         gap: var(--space-md);
-        font-size: 13px;
+        font-size: 14px;
     }
-    .row.balance {
-        color: var(--color-primary);
+    .money dt {
+        color: var(--color-muted);
+    }
+    .money dd {
+        margin: 0;
         font-weight: 700;
+        color: var(--color-ink);
+    }
+    .money .balance dd {
+        color: var(--color-primary);
+    }
+    .money .paid dd {
+        color: #1f7a3a;
     }
 
-    .actions {
+    /* Acciones */
+    .order-actions {
         display: grid;
         gap: var(--space-sm);
-        margin-top: var(--space-xs);
-        font-family: var(--font-body);
     }
     .status-form {
         display: grid;
         grid-template-columns: 1fr auto;
         gap: var(--space-sm);
+    }
+    .btn-wide {
+        width: 100%;
     }
     .field-control {
         padding: 10px 14px;
@@ -387,17 +651,22 @@ const changeable = Object.entries(STATUS_LABELS).filter(
         font-size: 14px;
         color: var(--color-ink);
         background: var(--color-canvas);
+        min-width: 0;
+    }
+    .field-control:focus {
+        outline: none;
+        border-color: var(--color-primary);
     }
     .note,
     .empty {
         margin: 0;
         font-size: 14px;
         color: var(--color-muted);
-        font-family: var(--font-body);
     }
-    .btn-row {
-        display: flex;
-        gap: var(--space-sm);
-        flex-wrap: wrap;
+    .empty {
+        padding: var(--space-xl);
+        text-align: center;
+        background: var(--color-canvas);
+        border-radius: var(--radius-lg);
     }
 </style>
