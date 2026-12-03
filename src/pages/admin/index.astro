@@ -1,5 +1,6 @@
 ---
 import { sql } from "../../lib/db";
+import { buildWaLink } from "../../lib/whatsapp";
 
 export const prerender = false;
 
@@ -55,6 +56,23 @@ for (const r of itemRows) {
         ...(itemsByOrder.get(r.order_id) ?? []),
         desc,
     ]);
+}
+
+// Enlaces de WhatsApp para pedidos confirmados o listos
+const waLinks = new Map<number, string>();
+for (const o of orders) {
+    let kind: "confirmed" | "ready" | null = null;
+    if (o.status === "confirmed") kind = "confirmed";
+    if (o.status === "ready") kind = "ready";
+    if (!kind) continue;
+
+    const link = buildWaLink(o.customer_phone, kind, {
+        id: o.id,
+        name: o.customer_name ?? "",
+        total: Number(o.total),
+        deposit: Number(o.deposit_due),
+    });
+    if (link) waLinks.set(o.id, link);
 }
 
 const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
@@ -113,6 +131,18 @@ const changeable = Object.entries(STATUS_LABELS).filter(
                         </select>
                         <button type="submit">Actualizar</button>
                     </form>
+                )}
+
+                {waLinks.has(o.id) && (
+                    <p>
+                        <a
+                            href={waLinks.get(o.id)}
+                            target="_blank"
+                            rel="noopener"
+                        >
+                            Avisar por WhatsApp
+                        </a>
+                    </p>
                 )}
                 <hr />
             </section>

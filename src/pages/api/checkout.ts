@@ -3,6 +3,8 @@ import { sql } from "../../lib/db";
 import { getDraftByToken, listItems } from "../../lib/cart";
 import { createDepositPreference } from "../../lib/mercadopago";
 
+export const prerender = false;
+
 export const POST: APIRoute = async ({ request, cookies }) => {
     const body = await request.json();
     const name = String(body.name ?? "").trim();
@@ -27,12 +29,16 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const items = await listItems(draft.id);
     if (items.length === 0) return fail("El carrito está vacío");
 
-    let [customer] = await sql`SELECT id FROM customers WHERE email = ${email}`;
-    if (!customer) {
-        [customer] = await sql`
-      INSERT INTO customers (name, email, phone) VALUES (${name}, ${email}, ${phone}) RETURNING id
-    `;
-    }
+    // Si el cliente ya existe, actualizamos su nombre y teléfono.
+    const [customer] = await sql`
+    INSERT INTO customers (name, email, phone)
+    VALUES (${name}, ${email}, ${phone})
+    ON CONFLICT (email)
+    DO UPDATE SET
+      name = EXCLUDED.name,
+      phone = COALESCE(EXCLUDED.phone, customers.phone)
+    RETURNING id
+  `;
 
     const [order] = await sql`
     UPDATE orders
