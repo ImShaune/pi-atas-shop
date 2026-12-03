@@ -1,0 +1,334 @@
+---
+import Base from "../layouts/Base.astro";
+
+export const prerender = false;
+---
+
+<Base title="Seguí tu pedido">
+    <section class="section container narrow">
+        <header class="hero">
+            <span class="eyebrow">Seguimiento</span>
+            <h1>¿Cómo va tu pedido?</h1>
+            <p class="lead">
+                Ingresá el número de pedido y el email que usaste al comprar.
+            </p>
+        </header>
+
+        <form id="track-form" class="card form">
+            <label class="field">
+                <span class="field-label">Número de pedido</span>
+                <input
+                    type="text"
+                    name="orderId"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    maxlength="9"
+                    required
+                    placeholder="Ej: 25"
+                    class="field-control"
+                />
+            </label>
+
+            <label class="field">
+                <span class="field-label">Email</span>
+                <input
+                    type="email"
+                    name="email"
+                    required
+                    autocomplete="email"
+                    placeholder="tu@email.com"
+                    class="field-control"
+                />
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-block">
+                Ver estado
+            </button>
+        </form>
+
+        <div
+            id="track-result"
+            class="result"
+            role="status"
+            aria-live="polite"
+        ></div>
+    </section>
+</Base>
+
+<script>
+    if (!(window as any).__trackBound) {
+        (window as any).__trackBound = true;
+
+        const esc = (s: string) =>
+            s.replace(
+                /[&<>"']/g,
+                (c) =>
+                    ({
+                        "&": "&amp;",
+                        "<": "&lt;",
+                        ">": "&gt;",
+                        '"': "&quot;",
+                        "'": "&#39;",
+                    })[c] as string,
+            );
+
+        const formatDate = (iso: string) => {
+            const [y, m, d] = iso.split("-");
+            return `${d}/${m}/${y}`;
+        };
+
+        function renderResult(order: {
+            id: number;
+            status: string;
+            estimatedReadyDate: string | null;
+            steps: { key: string; label: string }[];
+        }) {
+            const out = document.getElementById("track-result");
+            if (!out) return;
+
+            if (order.status === "pending_deposit") {
+                out.innerHTML = `
+          <div class="card result-card">
+            <h2>Pedido #${order.id}</h2>
+            <p>Todavía estamos esperando el pago de la seña para empezar a producirlo.</p>
+          </div>`;
+                return;
+            }
+
+            if (order.status === "cancelled") {
+                out.innerHTML = `
+          <div class="card result-card">
+            <h2>Pedido #${order.id}</h2>
+            <p>Este pedido fue cancelado. Si tenés dudas, escribinos por WhatsApp.</p>
+          </div>`;
+                return;
+            }
+
+            const current = order.steps.findIndex(
+                (s) => s.key === order.status,
+            );
+            const timeline = order.steps
+                .map((s, i) => {
+                    const cls =
+                        i < current ? "done" : i === current ? "current" : "";
+                    return `<li class="${cls}"><span class="dot" aria-hidden="true"></span>${esc(s.label)}</li>`;
+                })
+                .join("");
+
+            const eta = order.estimatedReadyDate
+                ? `<p class="eta">Fecha estimada: <strong>${formatDate(order.estimatedReadyDate)}</strong></p>`
+                : "";
+
+            out.innerHTML = `
+        <div class="card result-card">
+          <h2>Pedido #${order.id}</h2>
+          ${eta}
+          <ol class="timeline">${timeline}</ol>
+        </div>`;
+        }
+
+        document.addEventListener("submit", async (e) => {
+            const form = e.target as HTMLFormElement;
+            if (form.id !== "track-form") return;
+            e.preventDefault();
+
+            const out = document.getElementById("track-result");
+            const btn = form.querySelector<HTMLButtonElement>(
+                "button[type=submit]",
+            );
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = "Buscando...";
+            }
+
+            try {
+                const res = await fetch("/api/tracking", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(
+                        Object.fromEntries(new FormData(form)),
+                    ),
+                });
+                const json = await res.json();
+
+                if (!res.ok) {
+                    if (out)
+                        out.innerHTML = `<p class="track-error">${esc(json.error)}</p>`;
+                    return;
+                }
+                renderResult(json.order);
+            } catch {
+                if (out)
+                    out.innerHTML = `<p class="track-error">No pudimos consultar el pedido. Probá de nuevo.</p>`;
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = "Ver estado";
+                }
+            }
+        });
+    }
+</script>
+
+<style>
+    .narrow {
+        max-width: 620px;
+    }
+
+    .hero {
+        display: grid;
+        gap: var(--space-xs);
+        padding: var(--space-xl);
+        margin-bottom: var(--space-lg);
+        border-radius: var(--radius-lg);
+        background: linear-gradient(
+            135deg,
+            var(--color-secondary) 0%,
+            #7ad7f5 50%,
+            var(--color-accent) 100%
+        );
+        color: var(--color-ink);
+        box-shadow: 0 12px 30px rgba(76, 201, 240, 0.25);
+    }
+    .eyebrow {
+        justify-self: start;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        background: rgba(255, 255, 255, 0.5);
+        padding: 4px 12px;
+        border-radius: var(--radius-pill);
+    }
+    .hero h1 {
+        margin: 0;
+    }
+    .lead {
+        margin: 0;
+        font-size: 15px;
+    }
+
+    .form {
+        display: grid;
+        gap: var(--space-md);
+        padding: var(--space-xl);
+    }
+    .field {
+        display: grid;
+        gap: 8px;
+    }
+    .field-label {
+        font-size: 14px;
+        font-weight: 800;
+        color: var(--color-ink);
+    }
+    .form .field-control {
+        padding: 14px 16px;
+        border: 2px solid var(--color-border);
+        border-radius: 18px;
+        background: #fff7f0;
+        font-size: 16px;
+        transition:
+            border-color 0.2s ease,
+            background-color 0.2s ease,
+            box-shadow 0.2s ease;
+    }
+    .form .field-control:focus {
+        border-color: var(--color-primary);
+        background: var(--color-canvas);
+        box-shadow: 0 0 0 5px rgba(255, 92, 138, 0.15);
+        outline: none;
+    }
+
+    .result {
+        margin-top: var(--space-lg);
+    }
+    .result-card {
+        display: grid;
+        gap: var(--space-md);
+    }
+    .result-card h2 {
+        margin: 0;
+    }
+    .eta {
+        margin: 0;
+        font-size: 15px;
+    }
+    .eta strong {
+        color: var(--color-primary);
+    }
+
+    .timeline {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0;
+        position: relative;
+    }
+    .timeline li {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: var(--space-md);
+        padding: 12px 0 12px 4px;
+        font-weight: 700;
+        color: var(--color-muted);
+    }
+    .timeline li::before {
+        content: "";
+        position: absolute;
+        left: 9px;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--color-border);
+    }
+    .timeline li:first-child::before {
+        top: 50%;
+    }
+    .timeline li:last-child::before {
+        bottom: 50%;
+    }
+    .timeline li.done {
+        color: var(--color-ink);
+    }
+    .timeline li.done::before {
+        background: #3fb866;
+    }
+    .timeline li.current {
+        color: var(--color-primary);
+    }
+
+    .dot {
+        position: relative;
+        z-index: 1;
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--color-border);
+        border: 3px solid var(--color-canvas);
+        box-shadow: 0 0 0 1px var(--color-border);
+    }
+    .timeline li.done .dot {
+        background: #3fb866;
+        box-shadow: 0 0 0 1px #3fb866;
+    }
+    .timeline li.current .dot {
+        background: var(--color-primary);
+        box-shadow:
+            0 0 0 1px var(--color-primary),
+            0 0 0 6px rgba(255, 92, 138, 0.2);
+    }
+
+    .track-error {
+        margin: 0;
+        padding: 12px 16px;
+        border-radius: var(--radius-md);
+        background: #fde8ec;
+        color: var(--color-error);
+        font-weight: 700;
+        text-align: center;
+    }
+</style>

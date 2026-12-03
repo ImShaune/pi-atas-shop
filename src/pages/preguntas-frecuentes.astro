@@ -1,0 +1,190 @@
+---
+import Base from "../layouts/Base.astro";
+
+export const prerender = false;
+
+const faqs = [
+    {
+        q: "¿Cuánto tarda en estar lista mi piñata?",
+        a: "[Completar: tiempo de fabricación por modelo, por ejemplo entre 7 y 10 días hábiles]. Al confirmar tu pedido te damos una fecha estimada.",
+    },
+    {
+        q: "¿Cómo funciona la seña?",
+        a: "Para reservar tu piñata pagás el 50% del total. El saldo se paga al retirarla en el taller. Recibís la confirmación por WhatsApp.",
+    },
+    {
+        q: "¿Puedo cambiar algo después de pagar la seña?",
+        a: "[Completar: política de cambios]. Los cambios se coordinan por WhatsApp, y si la piñata ya está en producción pueden tener costo adicional.",
+    },
+    {
+        q: "¿Hacen envíos?",
+        a: "No. Todos los pedidos se retiran en el taller. [Completar: dirección y horarios de retiro].",
+    },
+    {
+        q: "¿Cuánto cuesta una piñata personalizada?",
+        a: "Las personalizadas se cotizan según tu idea, el tamaño y los materiales. Empiezan desde $20.000. Contanos qué querés desde la sección Personalizar y te respondemos por WhatsApp con el presupuesto.",
+    },
+    {
+        q: "¿Qué pasa si quiero cancelar mi pedido?",
+        a: "[Completar: política de cancelación y devolución de la seña]. Escribinos por WhatsApp con tu número de pedido.",
+    },
+    {
+        q: "¿Cómo sigo el estado de mi pedido?",
+        a: "Entrá a Seguí tu pedido e ingresá tu número de pedido y el email que usaste al comprar. Ahí ves en qué etapa está.",
+    },
+    {
+        q: "¿Qué hago si mi piñata llega con algún problema?",
+        a: "[Completar: plazo y forma de reclamo]. Escribinos por WhatsApp con fotos del problema y te ayudamos a resolverlo.",
+    },
+];
+---
+
+<Base title="Preguntas frecuentes">
+    <section class="section container narrow">
+        <header class="hero">
+            <span class="eyebrow">Ayuda</span>
+            <h1>Preguntas frecuentes</h1>
+            <p class="lead">
+                Las respuestas a lo que más nos preguntan. Si no encontrás la
+                tuya, escribinos.
+            </p>
+        </header>
+
+        <div class="faq-list">
+            {faqs.map((f, i) => (
+                <details class="faq-item" open={i === 0}>
+                    <summary>
+                        <span>{f.q}</span>
+                        <span class="chev" aria-hidden="true">
+                            +
+                        </span>
+                    </summary>
+                    <p>{f.a}</p>
+                </details>
+            ))}
+        </div>
+
+        <div class="card cta">
+            <p>¿Tenés otra duda?</p>
+            <a href="/seguimiento" class="btn btn-secondary">
+                Seguí tu pedido
+            </a>
+        </div>
+    </section>
+</Base>
+
+<style>
+    .narrow {
+        max-width: 760px;
+    }
+
+    .hero {
+        display: grid;
+        gap: var(--space-xs);
+        padding: var(--space-xl);
+        margin-bottom: var(--space-lg);
+        border-radius: var(--radius-lg);
+        background: linear-gradient(
+            135deg,
+            var(--color-accent) 0%,
+            #ffb27a 55%,
+            var(--color-primary) 100%
+        );
+        color: var(--color-ink);
+        box-shadow: 0 12px 30px rgba(255, 201, 60, 0.3);
+    }
+    .eyebrow {
+        justify-self: start;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        background: rgba(255, 255, 255, 0.55);
+        padding: 4px 12px;
+        border-radius: var(--radius-pill);
+    }
+    .hero h1 {
+        margin: 0;
+    }
+    .lead {
+        margin: 0;
+        font-size: 15px;
+    }
+
+    .faq-list {
+        display: grid;
+        gap: var(--space-sm);
+    }
+    .faq-item {
+        background: var(--color-canvas);
+        border-radius: var(--radius-md);
+        box-shadow: 0 2px 8px rgba(45, 42, 74, 0.06);
+        overflow: hidden;
+        transition: box-shadow 0.2s ease;
+    }
+    .faq-item[open] {
+        box-shadow: 0 8px 22px rgba(45, 42, 74, 0.1);
+    }
+    .faq-item summary {
+        list-style: none;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-md);
+        padding: var(--space-md) var(--space-lg);
+        font-family: var(--font-display);
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--color-ink);
+    }
+    .faq-item summary::-webkit-details-marker {
+        display: none;
+    }
+    .faq-item summary:focus-visible {
+        outline: 3px solid var(--color-secondary);
+        outline-offset: -3px;
+    }
+    .chev {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--color-surface);
+        color: var(--color-primary);
+        font-size: 20px;
+        font-weight: 800;
+        transition:
+            transform 0.25s ease,
+            background-color 0.25s ease;
+    }
+    .faq-item[open] .chev {
+        transform: rotate(45deg);
+        background: var(--color-primary);
+        color: #fff;
+    }
+    .faq-item p {
+        margin: 0;
+        padding: 0 var(--space-lg) var(--space-lg);
+        color: var(--color-body);
+        line-height: 1.7;
+    }
+
+    .cta {
+        margin-top: var(--space-xl);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-md);
+    }
+    .cta p {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: 1.15rem;
+        font-weight: 600;
+        color: var(--color-ink);
+    }
+</style>
