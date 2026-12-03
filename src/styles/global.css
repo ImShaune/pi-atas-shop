@@ -279,3 +279,51 @@ img {
 .cart-count[hidden] {
     display: none;
 }
+
+/* Selección múltiple y notas */
+.check-group {
+    border: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: var(--space-xs);
+}
+
+.check-group legend {
+    padding: 0;
+    margin-bottom: 6px;
+}
+
+.check-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    font-size: 15px;
+    color: var(--color-ink);
+    cursor: pointer;
+}
+
+.check-item:has(input:checked) {
+    border-color: var(--color-primary);
+    background: #fff1f5;
+}
+
+.check-item input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-primary);
+}
+
+textarea.field-control {
+    resize: vertical;
+    min-height: 96px;
+}
+
+.char-count {
+    justify-self: end;
+    font-size: 12px;
+    color: var(--color-muted);
+}

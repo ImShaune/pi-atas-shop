@@ -33,6 +33,16 @@ const orders = (await sql`
     customer_phone: string | null;
 }[];
 
+// Nombres de las opciones, para mostrar "Materiales" en lugar de un id.
+const optionNames = new Map<string, string>(
+    (
+        (await sql`SELECT id, name FROM product_options`) as {
+            id: number;
+            name: string;
+        }[]
+    ).map((r) => [String(r.id), r.name]),
+);
+
 const itemRows = (await sql`
   SELECT oi.order_id, p.name, oi.options
   FROM order_items oi
@@ -47,15 +57,17 @@ const itemRows = (await sql`
     options: string | Record<string, string>;
 }[];
 
-const itemsByOrder = new Map<number, string[]>();
+type ItemView = { name: string; details: string[] };
+const itemsByOrder = new Map<number, ItemView[]>();
 for (const r of itemRows) {
     const opts: Record<string, string> =
         typeof r.options === "string" ? JSON.parse(r.options) : r.options;
-    const values = Object.values(opts);
-    const desc = values.length ? `${r.name} (${values.join(", ")})` : r.name;
+    const details = Object.entries(opts)
+        .filter(([, v]) => v && v.trim() !== "")
+        .map(([k, v]) => `${optionNames.get(k) ?? "Opción"}: ${v}`);
     itemsByOrder.set(r.order_id, [
         ...(itemsByOrder.get(r.order_id) ?? []),
-        desc,
+        { name: r.name, details },
     ]);
 }
 
@@ -100,8 +112,12 @@ const changeable = Object.entries(STATUS_LABELS).filter(
 
         <div class="orders">
             {orders.map((o) => (
-                <article class="card order" data-status={o.status}>
-                    <header class="order-head">
+                <article class="ticket order" data-status={o.status}>
+                    <p class="ticket-title">PIÑATAS A PEDIDO</p>
+                    <p class="ticket-sub">Comprobante de pedido</p>
+                    <hr class="dashed" />
+
+                    <header class="ticket-head">
                         <div>
                             <h2>Pedido #{o.id}</h2>
                             <p class="date">{fmtDate(o.created_at)}</p>
@@ -111,24 +127,41 @@ const changeable = Object.entries(STATUS_LABELS).filter(
                         </span>
                     </header>
 
+                    <hr class="dashed" />
+
                     <div class="customer">
                         <strong>{o.customer_name}</strong>
                         <span>{o.customer_email}</span>
                         <span>{o.customer_phone ?? "Sin teléfono"}</span>
                     </div>
 
+                    <hr class="dashed" />
+
                     <ul class="items">
-                        {(itemsByOrder.get(o.id) ?? []).map((d) => (
-                            <li>{d}</li>
+                        {(itemsByOrder.get(o.id) ?? []).map((it) => (
+                            <li>
+                                <strong>{it.name}</strong>
+                                {it.details.map((d) => (
+                                    <span class="detail">{d}</span>
+                                ))}
+                            </li>
                         ))}
                     </ul>
 
-                    <div class="amounts">
+                    <hr class="dashed" />
+
+                    <div class="row">
+                        <span>Total</span>
+                        <span>{fmt(o.total)}</span>
+                    </div>
+                    <div class="row">
+                        <span>Seña pagada</span>
+                        <span>{fmt(o.deposit_due)}</span>
+                    </div>
+                    <div class="row balance">
+                        <span>Saldo al retirar</span>
                         <span>
-                            Total <strong>{fmt(o.total)}</strong>
-                        </span>
-                        <span>
-                            Seña <strong>{fmt(o.deposit_due)}</strong>
+                            {fmt(Number(o.total) - Number(o.deposit_due))}
                         </span>
                     </div>
 
@@ -161,16 +194,18 @@ const changeable = Object.entries(STATUS_LABELS).filter(
                             </form>
                         )}
 
-                        {waLinks.has(o.id) && (
-                            <a
-                                href={waLinks.get(o.id)}
-                                target="_blank"
-                                rel="noopener"
-                                class="btn btn-accent btn-small"
-                            >
-                                Avisar por WhatsApp
-                            </a>
-                        )}
+                        <div class="btn-row">
+                            {waLinks.has(o.id) && (
+                                <a
+                                    href={waLinks.get(o.id)}
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="btn btn-accent btn-small"
+                                >
+                                    Avisar por WhatsApp
+                                </a>
+                            )}
+                        </div>
                     </div>
                 </article>
             ))}
@@ -191,32 +226,81 @@ const changeable = Object.entries(STATUS_LABELS).filter(
         gap: var(--space-lg);
         grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     }
-    .order {
+
+    /* Tarjeta con forma de comprobante */
+    .ticket {
+        position: relative;
         display: grid;
         gap: var(--space-md);
         align-content: start;
+        background: #fffdf7;
+        font-family: ui-monospace, "Courier New", monospace;
+        color: var(--color-ink);
+        padding: var(--space-lg);
+        padding-bottom: 28px;
+        border-radius: var(--radius-md);
+        box-shadow: 0 4px 12px rgba(45, 42, 74, 0.08);
     }
-    .order-head {
+    .ticket::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -10px;
+        height: 10px;
+        background: radial-gradient(
+                circle at 10px 0,
+                transparent 8px,
+                #fffdf7 8.5px
+            )
+            0 0 / 20px 10px repeat-x;
+    }
+
+    .ticket-title {
+        text-align: center;
+        font-family: var(--font-display);
+        font-size: 1.1rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        margin: 0;
+        color: var(--color-ink);
+    }
+    .ticket-sub {
+        text-align: center;
+        font-size: 12px;
+        color: var(--color-muted);
+        margin: 2px 0 0;
+    }
+    .dashed {
+        border: 0;
+        border-top: 1px dashed #c9c2b4;
+        margin: 0;
+    }
+
+    .ticket-head {
         display: flex;
         justify-content: space-between;
-        align-items: flex-start;
+        align-items: center;
         gap: var(--space-sm);
     }
-    .order-head h2 {
-        font-size: 1.35rem;
+    .ticket-head h2 {
+        font-family: var(--font-display);
+        font-size: 1.25rem;
         margin: 0;
     }
     .date {
         margin: 0;
-        font-size: 13px;
+        font-size: 12px;
         color: var(--color-muted);
     }
+
     .status {
-        padding: 4px 12px;
+        padding: 4px 10px;
         border-radius: var(--radius-pill);
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 700;
         white-space: nowrap;
+        font-family: var(--font-body);
         background: var(--color-surface);
         color: var(--color-ink);
     }
@@ -248,33 +332,47 @@ const changeable = Object.entries(STATUS_LABELS).filter(
     .customer {
         display: grid;
         gap: 2px;
-        font-size: 15px;
-        color: var(--color-body);
+        font-size: 13px;
     }
     .customer strong {
-        color: var(--color-ink);
+        font-size: 14px;
     }
+
     .items {
+        list-style: none;
         margin: 0;
-        padding-left: var(--space-md);
-        font-size: 15px;
-        color: var(--color-body);
+        padding: 0;
+        display: grid;
+        gap: 8px;
+        font-size: 13px;
     }
-    .amounts {
+    .items li {
+        display: grid;
+        gap: 2px;
+    }
+    .detail {
+        display: block;
+        font-size: 12px;
+        color: var(--color-muted);
+        white-space: pre-wrap;
+    }
+
+    .row {
         display: flex;
         justify-content: space-between;
         gap: var(--space-md);
-        padding-top: var(--space-sm);
-        border-top: 1px dashed var(--color-border);
-        font-size: 14px;
-        color: var(--color-muted);
+        font-size: 13px;
     }
-    .amounts strong {
-        color: var(--color-ink);
+    .row.balance {
+        color: var(--color-primary);
+        font-weight: 700;
     }
+
     .actions {
         display: grid;
         gap: var(--space-sm);
+        margin-top: var(--space-xs);
+        font-family: var(--font-body);
     }
     .status-form {
         display: grid;
@@ -286,14 +384,20 @@ const changeable = Object.entries(STATUS_LABELS).filter(
         border: 1px solid var(--color-border);
         border-radius: var(--radius-md);
         font: inherit;
-        font-size: 15px;
+        font-size: 14px;
         color: var(--color-ink);
         background: var(--color-canvas);
     }
     .note,
     .empty {
         margin: 0;
-        font-size: 15px;
+        font-size: 14px;
         color: var(--color-muted);
+        font-family: var(--font-body);
+    }
+    .btn-row {
+        display: flex;
+        gap: var(--space-sm);
+        flex-wrap: wrap;
     }
 </style>

@@ -1,0 +1,97 @@
+---
+import Base from "../../layouts/Base.astro";
+import { getCategory } from "../../lib/categories";
+
+export const prerender = false;
+
+const category = getCategory(Astro.params.slug ?? "");
+if (!category) return new Response("Categoría no encontrada", { status: 404 });
+
+const onlyCustom = category.slug === "personalizadas";
+---
+
+<Base title={category.name}>
+    <section class="section container">
+        <a href="/" class="back">
+            ← Todas las categorías
+        </a>
+        <h1>{category.name}</h1>
+        <p class="lead">{category.description}</p>
+
+        <div class="grid choices">
+            {!onlyCustom && (
+                <a
+                    href={`/categoria/${category.slug}/catalogo`}
+                    class="card choice"
+                    data-animate
+                >
+                    <span class="choice-icon" aria-hidden="true">
+                        🛍️
+                    </span>
+                    <h2>Catálogo</h2>
+                    <p>
+                        Piñatas ya diseñadas, listas para elegir y agregar al
+                        carrito.
+                    </p>
+                </a>
+            )}
+            <a
+                href={`/categoria/${category.slug}/personalizar`}
+                class="card choice"
+                data-animate
+            >
+                <span class="choice-icon" aria-hidden="true">
+                    ✨
+                </span>
+                <h2>Personalizar</h2>
+                <p>
+                    Contanos tu idea y te respondemos por WhatsApp con el
+                    presupuesto.
+                </p>
+            </a>
+        </div>
+    </section>
+</Base>
+
+<style>
+    .back {
+        display: inline-block;
+        margin-bottom: var(--space-md);
+        font-weight: 700;
+        color: var(--color-primary);
+    }
+    .lead {
+        color: var(--color-muted);
+        font-size: 1.1rem;
+        margin-bottom: var(--space-lg);
+    }
+    .choices {
+        display: grid;
+        gap: var(--space-lg);
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    }
+    .choice {
+        display: grid;
+        gap: var(--space-xs);
+        align-content: start;
+        color: inherit;
+        transition:
+            transform 0.2s ease,
+            box-shadow 0.2s ease;
+    }
+    .choice:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 10px 24px rgba(45, 42, 74, 0.12);
+    }
+    .choice-icon {
+        font-size: 48px;
+    }
+    .choice h2 {
+        margin: 0;
+        font-size: 1.5rem;
+    }
+    .choice p {
+        margin: 0;
+        color: var(--color-muted);
+    }
+</style>

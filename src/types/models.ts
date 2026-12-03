@@ -37,11 +37,18 @@ export interface OptionChoice {
     price_delta: number;
 }
 
+export type ProductOptionKind = "select" | "multiselect" | "text" | "textarea";
+
+export interface OptionChoice {
+    label: string;
+    price_delta: number;
+}
+
 export interface ProductOption {
     id: number;
     product_id: number;
     name: string;
-    kind: "select" | "text";
+    kind: ProductOptionKind;
     price_delta: number;
     choices: OptionChoice[] | null;
 }

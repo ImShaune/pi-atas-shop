@@ -1,0 +1,149 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { sql } from "../../../lib/db";
+import { getCategory } from "../../../lib/categories";
+
+export const prerender = false;
+
+const category = getCategory(Astro.params.slug ?? "");
+if (!category) return new Response("Categoría no encontrada", { status: 404 });
+
+const products = (await sql`
+  SELECT id, name, description, base_price
+  FROM products
+  WHERE category = ${category.slug} AND active = true
+  ORDER BY base_price, id
+`) as {
+    id: number;
+    name: string;
+    description: string | null;
+    base_price: string;
+}[];
+
+const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
+---
+
+<Base title={`Catálogo · ${category.name}`}>
+    <section class="section container">
+        <a href={`/categoria/${category.slug}`} class="back">
+            ← Volver
+        </a>
+        <h1>Catálogo · {category.name}</h1>
+
+        {products.length === 0 ? (
+            <div class="card empty">
+                <p>Todavía no tenemos piñatas de catálogo en esta categoría.</p>
+                <a
+                    href={`/categoria/${category.slug}/personalizar`}
+                    class="btn btn-primary"
+                >
+                    Pedir una personalizada
+                </a>
+            </div>
+        ) : (
+            <div class="grid">
+                {products.map((p) => (
+                    <article class="card product" data-animate>
+                        <h3>{p.name}</h3>
+                        {p.description && <p class="desc">{p.description}</p>}
+                        <p class="price">{fmt(p.base_price)}</p>
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            data-add={p.id}
+                        >
+                            Agregar al carrito
+                        </button>
+                    </article>
+                ))}
+            </div>
+        )}
+    </section>
+</Base>
+
+<script>
+    if (!(window as any).__catalogBound) {
+        (window as any).__catalogBound = true;
+
+        document.addEventListener("click", async (e) => {
+            const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+                "[data-add]",
+            );
+            if (!btn || btn.disabled) return;
+
+            const original = btn.textContent ?? "Agregar al carrito";
+            btn.disabled = true;
+            btn.textContent = "Agregando...";
+
+            try {
+                const res = await fetch("/api/cart/items", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        productId: Number(btn.dataset.add),
+                        selections: {},
+                    }),
+                });
+                if (!res.ok) {
+                    const data = await res.json();
+                    throw new Error(data.error);
+                }
+                window.dispatchEvent(new Event("cart:updated"));
+                btn.textContent = "Agregado ✓";
+                setTimeout(() => {
+                    btn.textContent = original;
+                    btn.disabled = false;
+                }, 1500);
+            } catch (err) {
+                alert(
+                    err instanceof Error
+                        ? err.message
+                        : "No pudimos agregarlo.",
+                );
+                btn.textContent = original;
+                btn.disabled = false;
+            }
+        });
+    }
+</script>
+
+<style>
+    .back {
+        display: inline-block;
+        margin-bottom: var(--space-md);
+        font-weight: 700;
+        color: var(--color-primary);
+    }
+    .grid {
+        display: grid;
+        gap: var(--space-lg);
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    }
+    .product {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+    }
+    .product h3 {
+        margin: 0;
+        font-size: 1.25rem;
+    }
+    .desc {
+        margin: 0;
+        color: var(--color-muted);
+        font-size: 15px;
+        flex-grow: 1;
+    }
+    .price {
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--color-ink);
+        margin: var(--space-xs) 0;
+    }
+    .empty {
+        display: grid;
+        gap: var(--space-md);
+        justify-items: start;
+    }
+</style>

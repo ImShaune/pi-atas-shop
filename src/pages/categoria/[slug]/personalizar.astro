@@ -1,0 +1,467 @@
+---
+import Base from "../../../layouts/Base.astro";
+import { sql } from "../../../lib/db";
+import { getCategory } from "../../../lib/categories";
+
+export const prerender = false;
+
+const category = getCategory(Astro.params.slug ?? "");
+if (!category) return new Response("Categoría no encontrada", { status: 404 });
+
+const [row] = (await sql`
+  SELECT MIN(base_price) AS min_price
+  FROM products
+  WHERE category = ${category.slug} AND active = true
+`) as { min_price: string | null }[];
+
+const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
+const minPrice = row?.min_price ? Number(row.min_price) : null;
+
+const priceText =
+    category.priceNote ??
+    (minPrice !== null
+        ? `${category.priceFrom ? "Desde " : "Precio: "}${fmt(minPrice)}`
+        : "");
+
+const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
+---
+
+<Base title={`Personalizar · ${category.name}`}>
+    <section class="section container narrow">
+        <a href={`/categoria/${category.slug}`} class="back">
+            ← Volver
+        </a>
+
+        <header class="intro">
+            <span class="eyebrow">Hecha a tu medida</span>
+            <h1>Personalizar: {category.name}</h1>
+            {priceText && <p class="price-note">{priceText}</p>}
+            <p class="lead">
+                Contanos qué querés y, si tenés una foto de referencia, subila.
+                Te vamos a escribir por WhatsApp para coordinar.
+            </p>
+        </header>
+
+        <form
+            id="custom-form"
+            class="card form"
+            data-number={whatsapp}
+            data-category={category.name}
+            data-slug={category.slug}
+        >
+            <div class="field">
+                <label class="field-label" for="detail">
+                    Describí tu idea
+                </label>
+                <textarea
+                    id="detail"
+                    name="detail"
+                    rows="6"
+                    maxlength="600"
+                    required
+                    placeholder="Ej: tubo con la cara de mi vecina, colores rosa y dorado, para un cumple de 7 años"
+                ></textarea>
+                <span class="char-count" id="char-count">
+                    0/600
+                </span>
+            </div>
+
+            <div class="field">
+                <span class="field-label">
+                    Imagen de referencia <em>(opcional)</em>
+                </span>
+
+                <label class="dropzone" for="image-input" id="dropzone">
+                    <input
+                        id="image-input"
+                        type="file"
+                        name="image"
+                        accept="image/jpeg,image/png,image/webp"
+                        class="visually-hidden"
+                    />
+                    <img id="image-preview" class="preview" alt="" hidden />
+                    <span class="dropzone-icon" aria-hidden="true">
+                        🖼️
+                    </span>
+                    <span class="dropzone-text" id="dropzone-text">
+                        Tocá para elegir una foto
+                    </span>
+                    <span class="dropzone-hint">
+                        JPG, PNG o WebP, hasta 4 MB
+                    </span>
+                </label>
+
+                <button
+                    type="button"
+                    class="remove-image"
+                    id="remove-image"
+                    hidden
+                >
+                    Quitar imagen
+                </button>
+            </div>
+
+            <button
+                type="submit"
+                class="btn btn-primary btn-block"
+                id="custom-submit"
+                disabled
+            >
+                Pedir por WhatsApp
+            </button>
+
+            {!whatsapp && (
+                <p class="error">Falta configurar el número de WhatsApp.</p>
+            )}
+            <p class="status" id="custom-status" role="status"></p>
+        </form>
+    </section>
+</Base>
+
+<script>
+    if (!(window as any).__customBound) {
+        (window as any).__customBound = true;
+
+        const MAX_BYTES = 4 * 1024 * 1024;
+        const TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+        function setImagePreview(file: File | null) {
+            const img = document.getElementById(
+                "image-preview",
+            ) as HTMLImageElement | null;
+            const text = document.getElementById("dropzone-text");
+            const removeBtn = document.getElementById(
+                "remove-image",
+            ) as HTMLButtonElement | null;
+            const zone = document.getElementById("dropzone");
+
+            if (!file) {
+                if (img) {
+                    if (img.src.startsWith("blob:"))
+                        URL.revokeObjectURL(img.src);
+                    img.removeAttribute("src");
+                    img.hidden = true;
+                }
+                if (text) text.textContent = "Tocá para elegir una foto";
+                if (removeBtn) removeBtn.hidden = true;
+                zone?.classList.remove("has-file");
+                return;
+            }
+
+            if (img) {
+                img.src = URL.createObjectURL(file);
+                img.hidden = false;
+            }
+            if (text) text.textContent = file.name;
+            if (removeBtn) removeBtn.hidden = false;
+            zone?.classList.add("has-file");
+        }
+
+        function validateFile(file: File): string | null {
+            if (!TYPES.includes(file.type))
+                return "La imagen tiene que ser JPG, PNG o WebP.";
+            if (file.size > MAX_BYTES) return "La imagen supera los 4 MB.";
+            return null;
+        }
+
+        document.addEventListener("input", (e) => {
+            const ta = e.target as HTMLTextAreaElement;
+            if (ta.name !== "detail") return;
+
+            const form = ta.closest("form") as HTMLFormElement;
+            const count = document.getElementById("char-count");
+            const submit =
+                form.querySelector<HTMLButtonElement>("#custom-submit");
+            if (count) count.textContent = `${ta.value.length}/600`;
+            if (submit) submit.disabled = ta.value.trim().length < 10;
+        });
+
+        document.addEventListener("change", (e) => {
+            const input = e.target as HTMLInputElement;
+            if (input.id !== "image-input") return;
+
+            const file = input.files?.[0] ?? null;
+            const status = document.getElementById("custom-status");
+
+            if (file) {
+                const problem = validateFile(file);
+                if (problem) {
+                    input.value = "";
+                    setImagePreview(null);
+                    if (status) status.textContent = problem;
+                    return;
+                }
+            }
+
+            if (status) status.textContent = "";
+            setImagePreview(file);
+        });
+
+        document.addEventListener("click", (e) => {
+            const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+                "#remove-image",
+            );
+            if (!btn) return;
+
+            const input = document.getElementById(
+                "image-input",
+            ) as HTMLInputElement | null;
+            if (input) input.value = "";
+            setImagePreview(null);
+        });
+
+        document.addEventListener("submit", async (e) => {
+            const form = e.target as HTMLFormElement;
+            if (form.id !== "custom-form") return;
+            e.preventDefault();
+
+            const number = form.dataset.number;
+            if (!number) return;
+
+            const submit =
+                form.querySelector<HTMLButtonElement>("#custom-submit");
+            const status = document.getElementById("custom-status");
+            const originalLabel = "Pedir por WhatsApp";
+
+            const data = new FormData(form);
+            data.set("category", form.dataset.slug ?? "");
+            const file = data.get("image") as File | null;
+            if (file && file.size === 0) data.delete("image");
+
+            if (submit) {
+                submit.disabled = true;
+                submit.textContent = "Enviando...";
+            }
+            if (status) status.textContent = "";
+
+            try {
+                const res = await fetch("/api/custom/request", {
+                    method: "POST",
+                    body: data,
+                });
+                const result = await res.json();
+                if (!res.ok)
+                    throw new Error(
+                        result.error ?? "No pudimos enviar el pedido.",
+                    );
+
+                const detail = String(data.get("detail") ?? "").trim();
+                const lines = [
+                    `Hola! Quiero pedir una ${form.dataset.category} personalizada.`,
+                    "",
+                    `Detalle: ${detail}`,
+                ];
+                if (result.imageUrl)
+                    lines.push("", `Imagen de referencia: ${result.imageUrl}`);
+                lines.push("", `(Solicitud #${result.id})`);
+
+                location.href = `https://wa.me/${number}?text=${encodeURIComponent(lines.join("\n"))}`;
+            } catch (err) {
+                if (status)
+                    status.textContent =
+                        err instanceof Error ? err.message : "Algo salió mal.";
+                if (submit) {
+                    submit.textContent = originalLabel;
+                    submit.disabled = false;
+                }
+            }
+        });
+    }
+</script>
+
+<style>
+    .narrow {
+        max-width: 680px;
+    }
+
+    .back {
+        display: inline-block;
+        margin-bottom: var(--space-md);
+        font-weight: 700;
+        color: var(--color-primary);
+    }
+
+    .intro {
+        display: grid;
+        gap: var(--space-xs);
+        margin-bottom: var(--space-lg);
+    }
+    .eyebrow {
+        justify-self: start;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--color-ink);
+        background: var(--color-accent);
+        padding: 4px 12px;
+        border-radius: var(--radius-pill);
+    }
+    .intro h1 {
+        margin: 0;
+    }
+    .price-note {
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--color-primary);
+        margin: 0;
+    }
+    .lead {
+        color: var(--color-muted);
+        margin: 0;
+    }
+
+    .form {
+        display: grid;
+        gap: var(--space-lg);
+        padding: var(--space-xl);
+    }
+
+    .field {
+        display: grid;
+        gap: 8px;
+    }
+    .field-label {
+        font-weight: 800;
+        font-size: 15px;
+        color: var(--color-ink);
+    }
+    .field-label em {
+        font-style: normal;
+        font-weight: 400;
+        color: var(--color-muted);
+    }
+
+    .form textarea {
+        padding: 14px 16px;
+        border: 2px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        font: inherit;
+        color: var(--color-ink);
+        resize: vertical;
+        min-height: 140px;
+        transition:
+            border-color 0.2s ease,
+            background-color 0.2s ease;
+    }
+    .form textarea::placeholder {
+        color: var(--color-muted);
+    }
+    .form textarea:focus {
+        outline: none;
+        border-color: var(--color-primary);
+        background: var(--color-canvas);
+    }
+
+    .char-count {
+        justify-self: end;
+        font-size: 12px;
+        color: var(--color-muted);
+    }
+
+    .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    .dropzone {
+        position: relative;
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 6px;
+        min-height: 160px;
+        padding: var(--space-lg);
+        border: 2px dashed var(--color-border);
+        border-radius: var(--radius-lg);
+        background: var(--color-surface);
+        text-align: center;
+        cursor: pointer;
+        transition:
+            border-color 0.2s ease,
+            background-color 0.2s ease,
+            transform 0.2s ease;
+        overflow: hidden;
+    }
+    .dropzone:hover,
+    .dropzone:focus-within {
+        border-color: var(--color-primary);
+        background: #fff1f5;
+    }
+    .dropzone:active {
+        transform: scale(0.99);
+    }
+    .dropzone.has-file {
+        border-style: solid;
+        border-color: var(--color-secondary);
+        background: var(--color-canvas);
+    }
+
+    .dropzone-icon {
+        font-size: 36px;
+        line-height: 1;
+    }
+    .dropzone-text {
+        font-family: var(--font-display);
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--color-ink);
+        word-break: break-all;
+    }
+    .dropzone-hint {
+        font-size: 13px;
+        color: var(--color-muted);
+    }
+
+    .preview {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0.35;
+    }
+    .dropzone.has-file .dropzone-icon,
+    .dropzone.has-file .dropzone-hint {
+        position: relative;
+    }
+    .dropzone.has-file .dropzone-text {
+        position: relative;
+        background: var(--color-canvas);
+        padding: 4px 12px;
+        border-radius: var(--radius-pill);
+    }
+
+    .remove-image {
+        justify-self: start;
+        padding: 0;
+        border: none;
+        background: none;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--color-error);
+        cursor: pointer;
+    }
+    .remove-image:hover {
+        text-decoration: underline;
+    }
+
+    .error {
+        margin: 0;
+        color: var(--color-error);
+        font-size: 14px;
+    }
+    .status {
+        margin: 0;
+        font-size: 14px;
+        text-align: center;
+        color: var(--color-body);
+    }
+</style>

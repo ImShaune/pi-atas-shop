@@ -1,54 +1,55 @@
 ---
 import Base from "../layouts/Base.astro";
 import { sql } from "../lib/db";
-import type { Product } from "../types/models";
+import { CATEGORIES, type Category } from "../lib/categories";
 
 export const prerender = false;
 
-const products = (await sql`
-  SELECT id, slug, name, description, category, base_price
+const rows = (await sql`
+  SELECT category, MIN(base_price) AS min_price
   FROM products
   WHERE active = true
-  ORDER BY id
-`) as Pick<
-	Product,
-	"id" | "slug" | "name" | "description" | "category" | "base_price"
->[];
+  GROUP BY category
+`) as { category: string; min_price: string }[];
 
-const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
+const minByCategory = new Map(
+	rows.map((r) => [r.category, Number(r.min_price)]),
+);
+const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
+
+function priceLine(c: Category): string {
+	if (c.priceNote) return c.priceNote;
+	const min = minByCategory.get(c.slug);
+	return min !== undefined ? `Desde ${fmt(min)}` : "Consultar";
+}
 ---
 
 <Base title="Piñatas a pedido">
 	<section class="hero">
 		<div class="container">
-			<h1>Piñatas hechas a tu medida</h1>
+			<h1>Elegí tu categoría</h1>
 			<p class="lead">
-				Elegí tu piñata, personalizala a tu gusto y pagá la seña para
-				reservarla.
+				Podés llevarte algo ya diseñado del catálogo o pedir una versión
+				personalizada.
 			</p>
 		</div>
 	</section>
 
 	<section class="section container">
 		<div class="grid">
-			{products.map((p) => (
+			{CATEGORIES.map((c) => (
 				<a
-					href={`/productos/${p.slug}`}
-					class="card product-card"
+					href={`/categoria/${c.slug}`}
+					class="card category-card"
 					data-animate
 				>
-					<div class="product-media" aria-hidden="true">
-						🪅
-					</div>
-					<h3>{p.name}</h3>
-					<p class="product-desc">{p.description}</p>
-					<p class="price">Desde {fmt(p.base_price)}</p>
-					<span class="btn btn-primary">Personalizar</span>
+					<h2>{c.name}</h2>
+					<p class="category-desc">{c.description}</p>
+					<p class="price">{priceLine(c)}</p>
+					<span class="btn btn-primary">Ver opciones</span>
 				</a>
 			))}
 		</div>
-
-		{products.length === 0 && <p>Todavía no hay piñatas disponibles.</p>}
 	</section>
 </Base>
 
@@ -67,7 +68,7 @@ const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
 		gap: var(--space-lg);
 		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 	}
-	.product-card {
+	.category-card {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-xs);
@@ -76,41 +77,27 @@ const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
 			transform 0.2s ease,
 			box-shadow 0.2s ease;
 	}
-	.product-card:hover {
+	.category-card:hover {
 		transform: translateY(-4px);
 		box-shadow: 0 10px 24px rgba(45, 42, 74, 0.12);
 	}
-	.product-media {
-		height: 180px;
-		display: grid;
-		place-items: center;
-		font-size: 72px;
-		background: var(--color-surface);
-		border-radius: var(--radius-md);
+	.category-card h2 {
+		font-size: 1.5rem;
+		margin: 0;
 	}
-	.badge {
-		align-self: flex-start;
-		background: var(--color-accent);
-		color: var(--color-ink);
-		font-size: 13px;
-		font-weight: 700;
-		padding: 4px 12px;
-		border-radius: var(--radius-pill);
-		text-transform: capitalize;
-	}
-	.product-desc {
-		font-size: 15px;
+	.category-desc {
 		color: var(--color-muted);
 		flex-grow: 1;
+		margin: 0;
 	}
 	.price {
 		font-family: var(--font-display);
-		font-size: 1.25rem;
+		font-size: 1.1rem;
 		font-weight: 600;
-		color: var(--color-ink);
-		margin: 0;
+		color: var(--color-primary);
+		margin: var(--space-xs) 0;
 	}
-	.product-card .btn {
-		margin-top: var(--space-xs);
+	.category-card .btn {
+		align-self: flex-start;
 	}
 </style>

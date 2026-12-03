@@ -1,15 +1,32 @@
 ---
 import Base from "../layouts/Base.astro";
+import { sql } from "../lib/db";
 import { getDraftByToken, listItems } from "../lib/cart";
 
 export const prerender = false;
 
 const draft = await getDraftByToken(Astro.cookies.get("cart")?.value);
-const items = draft ? await listItems(draft.id) : [];
-const total = items.reduce(
-    (sum: number, i: { unit_price: number }) => sum + i.unit_price,
-    0,
+const rawItems = draft ? await listItems(draft.id) : [];
+
+// Nombres de las opciones, para mostrar "Materiales" en lugar de un id.
+const optionNames = new Map<string, string>(
+    (
+        (await sql`SELECT id, name FROM product_options`) as {
+            id: number;
+            name: string;
+        }[]
+    ).map((r) => [String(r.id), r.name]),
 );
+
+// Solo mostramos las opciones que el cliente realmente eligió.
+const items = rawItems.map((item) => ({
+    ...item,
+    details: Object.entries(item.options)
+        .filter(([, v]) => typeof v === "string" && v.trim() !== "")
+        .map(([k, v]) => `${optionNames.get(k) ?? "Opción"}: ${v}`),
+}));
+
+const total = items.reduce((sum, i) => sum + i.unit_price, 0);
 const deposit = Math.round(total * 0.5);
 const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
 ---
@@ -18,128 +35,208 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
     <section class="section container">
         <h1>Tu carrito</h1>
 
-        {items.length === 0 ? (
-            <div class="card empty">
-                <p>Todavía no agregaste piñatas.</p>
-                <a href="/" class="btn btn-primary">
-                    Ver catálogo
-                </a>
-            </div>
-        ) : (
-            <div class="layout">
-                <div class="items">
-                    {items.map((item) => (
-                        <article class="card item">
-                            <div class="item-head">
-                                <h3>{item.name}</h3>
-                                <p class="item-price">{fmt(item.unit_price)}</p>
-                            </div>
+        <div class="card empty" id="cart-empty" hidden={items.length > 0}>
+            <p>Todavía no agregaste piñatas.</p>
+            <a href="/" class="btn btn-primary">
+                Ver catálogo
+            </a>
+        </div>
+
+        <div class="layout" id="cart-layout" hidden={items.length === 0}>
+            <div class="items" id="cart-items">
+                {items.map((item) => (
+                    <article
+                        class="card item"
+                        data-item
+                        data-price={item.unit_price}
+                    >
+                        <div class="item-head">
+                            <h3>{item.name}</h3>
+                            <p class="item-price">{fmt(item.unit_price)}</p>
+                        </div>
+                        {item.details.length > 0 && (
                             <ul class="options">
-                                {Object.entries(item.options).map(([k, v]) => (
-                                    <li>
-                                        {k}: {v}
-                                    </li>
+                                {item.details.map((d) => (
+                                    <li>{d}</li>
                                 ))}
                             </ul>
-                            <button
-                                type="button"
-                                class="btn btn-secondary btn-small"
-                                data-remove={item.id}
-                            >
-                                Quitar
-                            </button>
-                        </article>
-                    ))}
-                </div>
-
-                <aside class="card summary">
-                    <h2>Resumen</h2>
-                    <p>
-                        Total: <strong>{fmt(total)}</strong>
-                    </p>
-                    <p>
-                        Seña para confirmar (50%):{" "}
-                        <strong class="deposit">{fmt(deposit)}</strong>
-                    </p>
-                    <p class="note">
-                        El saldo se paga al retirar en el taller.
-                    </p>
-
-                    <form id="checkout" class="checkout">
-                        <label>
-                            Nombre
-                            <input name="name" required />
-                        </label>
-                        <label>
-                            Email
-                            <input name="email" type="email" required />
-                        </label>
-                        <label>
-                            Teléfono
-                            <input name="phone" />
-                        </label>
-                        <p class="note">
-                            <strong>Entrega:</strong> retiro en taller.
-                        </p>
-                        <input
-                            type="hidden"
-                            name="deliveryType"
-                            value="pickup"
-                        />
-                        <button type="submit" class="btn btn-primary">
-                            Confirmar pedido
+                        )}
+                        <button
+                            type="button"
+                            class="btn btn-secondary btn-small"
+                            data-remove={item.id}
+                        >
+                            Quitar
                         </button>
-                    </form>
-                </aside>
+                    </article>
+                ))}
             </div>
-        )}
+
+            <aside class="card summary">
+                <h2>Resumen</h2>
+                <p>
+                    Total: <strong id="cart-total">{fmt(total)}</strong>
+                </p>
+                <p>
+                    Seña para confirmar (50%):{" "}
+                    <strong class="deposit" id="cart-deposit">
+                        {fmt(deposit)}
+                    </strong>
+                </p>
+                <p class="note">El saldo se paga al retirar en el taller.</p>
+
+                <form id="checkout" class="checkout">
+                    <label>
+                        Nombre
+                        <input name="name" required />
+                    </label>
+                    <label>
+                        Email
+                        <input name="email" type="email" required />
+                    </label>
+                    <label>
+                        Teléfono
+                        <input name="phone" />
+                    </label>
+                    <p class="note">
+                        <strong>Entrega:</strong> retiro en taller.
+                    </p>
+                    <input type="hidden" name="deliveryType" value="pickup" />
+                    <button type="submit" class="btn btn-primary">
+                        Confirmar pedido
+                    </button>
+                </form>
+            </aside>
+        </div>
     </section>
 </Base>
 
 <script>
-    document
-        .querySelectorAll<HTMLButtonElement>("[data-remove]")
-        .forEach((btn) => {
-            btn.addEventListener("click", async () => {
-                await fetch(`/api/cart/items/${btn.dataset.remove}`, {
-                    method: "DELETE",
-                });
-                location.reload();
-            });
-        });
+    import { gsap } from "gsap";
 
-    const form = document.getElementById("checkout") as HTMLFormElement | null;
-    form?.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const submit = form.querySelector<HTMLButtonElement>(
-            "button[type=submit]",
-        );
-        if (submit) {
-            submit.disabled = true;
-            submit.textContent = "Redirigiendo a Mercado Pago...";
-        }
+    const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
 
-        const data = Object.fromEntries(new FormData(form));
-        const res = await fetch("/api/checkout", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(data),
-        });
-        const result = await res.json();
+    // Evita registrar los listeners otra vez cuando ClientRouter vuelve a esta página.
+    if (!(window as any).__cartBound) {
+        (window as any).__cartBound = true;
 
-        if (res.ok) {
-            location.href = result.paymentUrl;
-        } else {
-            alert(result.error);
-            if (submit) {
-                submit.disabled = false;
-                submit.textContent = "Confirmar pedido";
+        function refreshSummary() {
+            const cards = document.querySelectorAll<HTMLElement>("[data-item]");
+            const total = Array.from(cards).reduce(
+                (sum, el) => sum + Number(el.dataset.price),
+                0,
+            );
+            const deposit = Math.round(total * 0.5);
+
+            const totalEl = document.getElementById("cart-total");
+            const depositEl = document.getElementById("cart-deposit");
+            if (totalEl) totalEl.textContent = fmt(total);
+            if (depositEl) depositEl.textContent = fmt(deposit);
+
+            if (cards.length === 0) {
+                const layout = document.getElementById("cart-layout");
+                const empty = document.getElementById("cart-empty");
+                if (layout) layout.hidden = true;
+                if (empty) empty.hidden = false;
             }
+
+            window.dispatchEvent(new Event("cart:updated"));
         }
-    });
+
+        function removeCard(article: HTMLElement) {
+            const reduce = window.matchMedia(
+                "(prefers-reduced-motion: reduce)",
+            ).matches;
+            const done = () => {
+                article.remove();
+                refreshSummary();
+            };
+
+            if (reduce) {
+                done();
+                return;
+            }
+
+            gsap.set(article, { overflow: "hidden" });
+            gsap.to(article, {
+                x: 60,
+                opacity: 0,
+                duration: 0.35,
+                ease: "power2.in",
+                onComplete: () => {
+                    gsap.to(article, {
+                        height: 0,
+                        paddingTop: 0,
+                        paddingBottom: 0,
+                        marginTop: 0,
+                        duration: 0.25,
+                        ease: "power2.inOut",
+                        onComplete: done,
+                    });
+                },
+            });
+        }
+
+        document.addEventListener("click", async (e) => {
+            const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+                "[data-remove]",
+            );
+            if (!btn) return;
+
+            const article = btn.closest<HTMLElement>("[data-item]");
+            btn.disabled = true;
+
+            const res = await fetch(`/api/cart/items/${btn.dataset.remove}`, {
+                method: "DELETE",
+            });
+            if (!res.ok) {
+                alert("No pudimos quitar la piñata. Probá de nuevo.");
+                btn.disabled = false;
+                return;
+            }
+
+            if (article) removeCard(article);
+        });
+
+        document.addEventListener("submit", async (e) => {
+            const form = e.target as HTMLFormElement;
+            if (form.id !== "checkout") return;
+            e.preventDefault();
+
+            const submit = form.querySelector<HTMLButtonElement>(
+                "button[type=submit]",
+            );
+            if (submit) {
+                submit.disabled = true;
+                submit.textContent = "Redirigiendo a Mercado Pago...";
+            }
+
+            const data = Object.fromEntries(new FormData(form));
+            const res = await fetch("/api/checkout", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(data),
+            });
+            const result = await res.json();
+
+            if (res.ok) {
+                location.href = result.paymentUrl;
+            } else {
+                alert(result.error);
+                if (submit) {
+                    submit.disabled = false;
+                    submit.textContent = "Confirmar pedido";
+                }
+            }
+        });
+    }
 </script>
 
 <style>
+    .layout[hidden],
+    .empty[hidden] {
+        display: none;
+    }
     .layout {
         display: grid;
         gap: var(--space-lg);
@@ -154,6 +251,7 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
     .items {
         display: grid;
         gap: var(--space-md);
+        align-content: start;
     }
     .item-head {
         display: flex;
@@ -172,6 +270,8 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
         padding-left: var(--space-md);
         color: var(--color-muted);
         font-size: 15px;
+        display: grid;
+        gap: 4px;
     }
     .summary p {
         margin: 0 0 var(--space-xs);

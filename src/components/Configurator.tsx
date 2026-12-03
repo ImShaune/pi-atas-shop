@@ -1,11 +1,17 @@
 import { useMemo, useState } from "react";
-import { calculatePrice, type Selections } from "../lib/pricing";
+import { calculatePrice, splitMulti, type Selections } from "../lib/pricing";
 import type { ProductOption } from "../types/models";
 
 interface Props {
     productId: number;
     basePrice: number;
     options: ProductOption[];
+}
+
+function toggleMulti(current: string | undefined, label: string): string {
+    const list = splitMulti(current ?? "");
+    const next = list.includes(label) ? list.filter((l) => l !== label) : [...list, label];
+    return next.join(",");
 }
 
 export default function Configurator({ productId, basePrice, options }: Props) {
@@ -48,46 +54,81 @@ export default function Configurator({ productId, basePrice, options }: Props) {
 
     return (
         <div className="configurator">
-            {options.map((option) => (
-                <label key={option.id} className="field">
-                    <span className="field-label">{option.name}</span>
-                    {option.kind === "select" ? (
-                        <select
-                            className="field-control"
-                            value={selections[String(option.id)] ?? ""}
-                            onChange={(e) => update(option.id, e.target.value)}
-                        >
-                            <option value="">Elegí una opción</option>
+            {options.map((option) => {
+                const key = String(option.id);
+                const value = selections[key] ?? "";
+
+                if (option.kind === "select") {
+                    return (
+                        <label key={option.id} className="field">
+                            <span className="field-label">{option.name}</span>
+                            <select className="field-control" value={value} onChange={(e) => update(option.id, e.target.value)}>
+                                <option value="">Elegí una opción</option>
+                                {option.choices?.map((c) => (
+                                    <option key={c.label} value={c.label}>{c.label}</option>
+                                ))}
+                            </select>
+                        </label>
+                    );
+                }
+
+                if (option.kind === "multiselect") {
+                    const picked = splitMulti(value);
+                    return (
+                        <fieldset key={option.id} className="check-group">
+                            <legend className="field-label">{option.name}</legend>
                             {option.choices?.map((c) => (
-                                <option key={c.label} value={c.label}>
-                                    {c.label}
-                                </option>
+                                <label key={c.label} className="check-item">
+                                    <input
+                                        type="checkbox"
+                                        checked={picked.includes(c.label)}
+                                        onChange={() => update(option.id, toggleMulti(value, c.label))}
+                                    />
+                                    <span>{c.label}</span>
+                                </label>
                             ))}
-                        </select>
-                    ) : (
+                        </fieldset>
+                    );
+                }
+
+                if (option.kind === "textarea") {
+                    return (
+                        <label key={option.id} className="field">
+                            <span className="field-label">{option.name}</span>
+                            <textarea
+                                className="field-control"
+                                rows={4}
+                                maxLength={300}
+                                placeholder="Ej: colores preferidos, temática, detalles del diseño..."
+                                value={value}
+                                onChange={(e) => update(option.id, e.target.value)}
+                            />
+                            <span className="char-count">{value.length}/300</span>
+                        </label>
+                    );
+                }
+
+                return (
+                    <label key={option.id} className="field">
+                        <span className="field-label">{option.name}</span>
                         <input
                             className="field-control"
                             type="text"
                             maxLength={30}
                             placeholder="Escribí el texto"
-                            value={selections[String(option.id)] ?? ""}
+                            value={value}
                             onChange={(e) => update(option.id, e.target.value)}
                         />
-                    )}
-                </label>
-            ))}
+                    </label>
+                );
+            })}
 
             <div className="total-row">
                 <span>Total</span>
                 <strong>${total.toLocaleString("es-AR")}</strong>
             </div>
 
-            <button
-                type="button"
-                className="btn btn-primary btn-block"
-                onClick={addToCart}
-                disabled={adding}
-            >
+            <button type="button" className="btn btn-primary btn-block" onClick={addToCart} disabled={adding}>
                 {adding ? "Agregando..." : "Agregar al carrito"}
             </button>
 

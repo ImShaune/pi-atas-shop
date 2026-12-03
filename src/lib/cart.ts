@@ -17,6 +17,14 @@ export async function getOrCreateDraft(token: string | undefined) {
   return { id: created.id as number, token: newToken };
 }
 
+export async function getDraftByToken(token: string | undefined) {
+  if (!token) return null;
+  const [order] = await sql`
+    SELECT id FROM orders WHERE cart_token = ${token} AND status = 'draft'
+  `;
+  return order ? { id: order.id as number } : null;
+}
+
 export async function addItem(orderId: number, productId: number, selections: Selections) {
   const [product] = await sql`
     SELECT id, base_price FROM products WHERE id = ${productId} AND active = true
@@ -34,12 +42,22 @@ export async function addItem(orderId: number, productId: number, selections: Se
     price_delta: Number(o.price_delta),
   })) as ProductOption[];
 
-  // Validamos que cada selección exista de verdad en las opciones del producto.
+  // Validamos cada selección contra las opciones reales del producto.
   for (const option of options) {
     const value = selections[String(option.id)];
-    if (option.kind === "select" && value) {
-      const valid = option.choices?.some((c) => c.label === value);
+    if (!value) continue;
+
+    if (option.kind === "select") {
+      if (!option.choices?.some((c) => c.label === value)) {
+        throw new Error(`Opción inválida: ${option.name}`);
+      }
+    } else if (option.kind === "multiselect") {
+      const picked = value.split(",").map((s) => s.trim()).filter(Boolean);
+      const valid = picked.every((p) => option.choices?.some((c) => c.label === p));
       if (!valid) throw new Error(`Opción inválida: ${option.name}`);
+    } else if (option.kind === "text" || option.kind === "textarea") {
+      const max = option.kind === "textarea" ? 300 : 30;
+      if (value.length > max) throw new Error(`${option.name}: máximo ${max} caracteres`);
     }
   }
 
@@ -50,19 +68,7 @@ export async function addItem(orderId: number, productId: number, selections: Se
     VALUES (${orderId}, ${productId}, ${unitPrice}, 1, ${JSON.stringify(selections)}::jsonb)
   `;
 
-  await sql`
-    UPDATE orders
-    SET total = (SELECT COALESCE(SUM(unit_price * quantity), 0) FROM order_items WHERE order_id = ${orderId})
-    WHERE id = ${orderId}
-  `;
-}
-
-export async function getDraftByToken(token: string | undefined) {
-  if (!token) return null;
-  const [order] = await sql`
-    SELECT id FROM orders WHERE cart_token = ${token} AND status = 'draft'
-  `;
-  return order ? { id: order.id as number } : null;
+  await recalcTotal(orderId);
 }
 
 export async function listItems(orderId: number) {
