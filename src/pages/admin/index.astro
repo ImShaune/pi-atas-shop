@@ -1,4 +1,5 @@
 ---
+import Base from "../../layouts/Base.astro";
 import { sql } from "../../lib/db";
 import { buildWaLink } from "../../lib/whatsapp";
 
@@ -58,15 +59,10 @@ for (const r of itemRows) {
     ]);
 }
 
-// Enlaces de WhatsApp para pedidos confirmados o listos
 const waLinks = new Map<number, string>();
 for (const o of orders) {
-    let kind: "confirmed" | "ready" | null = null;
-    if (o.status === "confirmed") kind = "confirmed";
-    if (o.status === "ready") kind = "ready";
-    if (!kind) continue;
-
-    const link = buildWaLink(o.customer_phone, kind, {
+    if (o.status !== "confirmed" && o.status !== "ready") continue;
+    const link = buildWaLink(o.customer_phone, o.status, {
         id: o.id,
         name: o.customer_name ?? "",
         total: Number(o.total),
@@ -79,73 +75,225 @@ const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
 const fmtDate = (d: string) =>
     new Date(d).toLocaleString("es-AR", {
         timeZone: "America/Argentina/Buenos_Aires",
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
     });
 const changeable = Object.entries(STATUS_LABELS).filter(
     ([k]) => k !== "pending_deposit",
 );
 ---
 
-<html lang="es">
-    <head>
-        <meta charset="utf-8" />
-        <title>Pedidos</title>
-    </head>
-    <body>
-        <h1>Pedidos</h1>
-        <form method="POST" action="/api/admin/logout">
-            <button type="submit">Salir</button>
-        </form>
+<Base title="Panel de pedidos">
+    <section class="section container">
+        <div class="panel-head">
+            <h1>Pedidos</h1>
+            <form method="POST" action="/api/admin/logout">
+                <button type="submit" class="btn btn-secondary btn-small">
+                    Salir
+                </button>
+            </form>
+        </div>
 
-        {orders.length === 0 && <p>Todavía no hay pedidos.</p>}
+        {orders.length === 0 && <p class="empty">Todavía no hay pedidos.</p>}
 
-        {orders.map((o) => (
-            <section>
-                <h2>
-                    Pedido #{o.id}: {STATUS_LABELS[o.status] ?? o.status}
-                </h2>
-                <p>{fmtDate(o.created_at)}</p>
-                <p>
-                    <strong>{o.customer_name}</strong> · {o.customer_email} ·{" "}
-                    {o.customer_phone ?? "sin teléfono"}
-                </p>
-                <ul>
-                    {(itemsByOrder.get(o.id) ?? []).map((d) => (
-                        <li>{d}</li>
-                    ))}
-                </ul>
-                <p>
-                    Total: {fmt(o.total)} · Seña: {fmt(o.deposit_due)}
-                </p>
+        <div class="orders">
+            {orders.map((o) => (
+                <article class="card order" data-status={o.status}>
+                    <header class="order-head">
+                        <div>
+                            <h2>Pedido #{o.id}</h2>
+                            <p class="date">{fmtDate(o.created_at)}</p>
+                        </div>
+                        <span class={`status status-${o.status}`}>
+                            {STATUS_LABELS[o.status] ?? o.status}
+                        </span>
+                    </header>
 
-                {o.status === "pending_deposit" ? (
-                    <p>Esperando el pago de la seña.</p>
-                ) : (
-                    <form method="POST" action="/api/admin/orders/status">
-                        <input type="hidden" name="id" value={o.id} />
-                        <select name="status">
-                            {changeable.map(([k, label]) => (
-                                <option value={k} selected={k === o.status}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
-                        <button type="submit">Actualizar</button>
-                    </form>
-                )}
+                    <div class="customer">
+                        <strong>{o.customer_name}</strong>
+                        <span>{o.customer_email}</span>
+                        <span>{o.customer_phone ?? "Sin teléfono"}</span>
+                    </div>
 
-                {waLinks.has(o.id) && (
-                    <p>
-                        <a
-                            href={waLinks.get(o.id)}
-                            target="_blank"
-                            rel="noopener"
-                        >
-                            Avisar por WhatsApp
-                        </a>
-                    </p>
-                )}
-                <hr />
-            </section>
-        ))}
-    </body>
-</html>
+                    <ul class="items">
+                        {(itemsByOrder.get(o.id) ?? []).map((d) => (
+                            <li>{d}</li>
+                        ))}
+                    </ul>
+
+                    <div class="amounts">
+                        <span>
+                            Total <strong>{fmt(o.total)}</strong>
+                        </span>
+                        <span>
+                            Seña <strong>{fmt(o.deposit_due)}</strong>
+                        </span>
+                    </div>
+
+                    <div class="actions">
+                        {o.status === "pending_deposit" ? (
+                            <p class="note">Esperando el pago de la seña.</p>
+                        ) : (
+                            <form
+                                method="POST"
+                                action="/api/admin/orders/status"
+                                class="status-form"
+                            >
+                                <input type="hidden" name="id" value={o.id} />
+                                <select name="status" class="field-control">
+                                    {changeable.map(([k, label]) => (
+                                        <option
+                                            value={k}
+                                            selected={k === o.status}
+                                        >
+                                            {label}
+                                        </option>
+                                    ))}
+                                </select>
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary btn-small"
+                                >
+                                    Actualizar
+                                </button>
+                            </form>
+                        )}
+
+                        {waLinks.has(o.id) && (
+                            <a
+                                href={waLinks.get(o.id)}
+                                target="_blank"
+                                rel="noopener"
+                                class="btn btn-accent btn-small"
+                            >
+                                Avisar por WhatsApp
+                            </a>
+                        )}
+                    </div>
+                </article>
+            ))}
+        </div>
+    </section>
+</Base>
+
+<style>
+    .panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-md);
+        margin-bottom: var(--space-lg);
+    }
+    .orders {
+        display: grid;
+        gap: var(--space-lg);
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    }
+    .order {
+        display: grid;
+        gap: var(--space-md);
+        align-content: start;
+    }
+    .order-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: var(--space-sm);
+    }
+    .order-head h2 {
+        font-size: 1.35rem;
+        margin: 0;
+    }
+    .date {
+        margin: 0;
+        font-size: 13px;
+        color: var(--color-muted);
+    }
+    .status {
+        padding: 4px 12px;
+        border-radius: var(--radius-pill);
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+        background: var(--color-surface);
+        color: var(--color-ink);
+    }
+    .status-confirmed {
+        background: #e3f8e8;
+        color: #1f7a3a;
+    }
+    .status-in_production {
+        background: #fff3c4;
+        color: #7a5b00;
+    }
+    .status-ready {
+        background: #dff3fb;
+        color: #155e75;
+    }
+    .status-delivered {
+        background: #ececf4;
+        color: var(--color-body);
+    }
+    .status-cancelled {
+        background: #fde8ec;
+        color: var(--color-error);
+    }
+    .status-pending_deposit {
+        background: var(--color-surface);
+        color: var(--color-muted);
+    }
+
+    .customer {
+        display: grid;
+        gap: 2px;
+        font-size: 15px;
+        color: var(--color-body);
+    }
+    .customer strong {
+        color: var(--color-ink);
+    }
+    .items {
+        margin: 0;
+        padding-left: var(--space-md);
+        font-size: 15px;
+        color: var(--color-body);
+    }
+    .amounts {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-md);
+        padding-top: var(--space-sm);
+        border-top: 1px dashed var(--color-border);
+        font-size: 14px;
+        color: var(--color-muted);
+    }
+    .amounts strong {
+        color: var(--color-ink);
+    }
+    .actions {
+        display: grid;
+        gap: var(--space-sm);
+    }
+    .status-form {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: var(--space-sm);
+    }
+    .field-control {
+        padding: 10px 14px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        font: inherit;
+        font-size: 15px;
+        color: var(--color-ink);
+        background: var(--color-canvas);
+    }
+    .note,
+    .empty {
+        margin: 0;
+        font-size: 15px;
+        color: var(--color-muted);
+    }
+</style>

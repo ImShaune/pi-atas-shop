@@ -11,6 +11,7 @@ interface Props {
 export default function Configurator({ productId, basePrice, options }: Props) {
     const [selections, setSelections] = useState<Selections>({});
     const [adding, setAdding] = useState(false);
+    const [message, setMessage] = useState<string | null>(null);
 
     const total = useMemo(
         () => calculatePrice(basePrice, options, selections),
@@ -23,6 +24,7 @@ export default function Configurator({ productId, basePrice, options }: Props) {
 
     async function addToCart() {
         setAdding(true);
+        setMessage(null);
         try {
             const res = await fetch("/api/cart/items", {
                 method: "POST",
@@ -30,19 +32,28 @@ export default function Configurator({ productId, basePrice, options }: Props) {
                 body: JSON.stringify({ productId, selections }),
             });
             const data = await res.json();
-            alert(res.ok ? "Agregado al carrito" : data.error);
+
+            if (res.ok) {
+                window.dispatchEvent(new Event("cart:updated"));
+                setMessage("Agregado al carrito ✓");
+            } else {
+                setMessage(data.error);
+            }
+        } catch {
+            setMessage("No pudimos agregarlo. Probá de nuevo.");
         } finally {
             setAdding(false);
         }
     }
 
     return (
-        <div>
+        <div className="configurator">
             {options.map((option) => (
-                <label key={option.id} style={{ display: "block", marginBottom: 12 }}>
-                    <span>{option.name}</span>
+                <label key={option.id} className="field">
+                    <span className="field-label">{option.name}</span>
                     {option.kind === "select" ? (
                         <select
+                            className="field-control"
                             value={selections[String(option.id)] ?? ""}
                             onChange={(e) => update(option.id, e.target.value)}
                         >
@@ -55,8 +66,10 @@ export default function Configurator({ productId, basePrice, options }: Props) {
                         </select>
                     ) : (
                         <input
+                            className="field-control"
                             type="text"
                             maxLength={30}
+                            placeholder="Escribí el texto"
                             value={selections[String(option.id)] ?? ""}
                             onChange={(e) => update(option.id, e.target.value)}
                         />
@@ -64,13 +77,21 @@ export default function Configurator({ productId, basePrice, options }: Props) {
                 </label>
             ))}
 
-            <p>
-                <strong>Total: ${total.toLocaleString("es-AR")}</strong>
-            </p>
+            <div className="total-row">
+                <span>Total</span>
+                <strong>${total.toLocaleString("es-AR")}</strong>
+            </div>
 
-            <button type="button" onClick={addToCart} disabled={adding}>
+            <button
+                type="button"
+                className="btn btn-primary btn-block"
+                onClick={addToCart}
+                disabled={adding}
+            >
                 {adding ? "Agregando..." : "Agregar al carrito"}
             </button>
+
+            {message && <p className="form-message" role="status">{message}</p>}
         </div>
     );
 }

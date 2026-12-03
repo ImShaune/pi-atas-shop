@@ -1,19 +1,81 @@
 ---
+import Base from "../../layouts/Base.astro";
+
 export const prerender = false;
+
 const failed = Astro.url.searchParams.has("error");
 ---
 
-<html lang="es">
-    <head>
-        <meta charset="utf-8" />
-        <title>Acceso al panel</title>
-    </head>
-    <body>
-        <h1>Acceso al panel</h1>
-        {failed && <p>Contraseña incorrecta</p>}
-        <form method="POST" action="/api/admin/login">
-            <input type="password" name="password" required />
-            <button type="submit">Entrar</button>
-        </form>
-    </body>
-</html>
+<Base title="Acceso al panel">
+    <section class="section container login">
+        <div class="card login-card">
+            <h1>Panel de pedidos</h1>
+            <p class="note">Ingresá la contraseña para ver los pedidos.</p>
+
+            {failed && (
+                <p class="error" role="alert">
+                    Contraseña incorrecta
+                </p>
+            )}
+
+            <form method="POST" action="/api/admin/login" class="login-form">
+                <label>
+                    Contraseña
+                    <input type="password" name="password" required autofocus />
+                </label>
+                <button type="submit" class="btn btn-primary btn-block">
+                    Entrar
+                </button>
+            </form>
+        </div>
+    </section>
+</Base>
+
+<style>
+    .login {
+        display: grid;
+        place-items: center;
+        min-height: 60vh;
+    }
+    .login-card {
+        width: min(420px, 100%);
+        display: grid;
+        gap: var(--space-md);
+    }
+    .login-form {
+        display: grid;
+        gap: var(--space-md);
+    }
+    .login-form label {
+        display: grid;
+        gap: 6px;
+        font-weight: 700;
+        font-size: 14px;
+        color: var(--color-ink);
+    }
+    .login-form input {
+        padding: 12px 16px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        font: inherit;
+        color: var(--color-ink);
+    }
+    .login-form input:focus {
+        outline: none;
+        border-color: var(--color-primary);
+    }
+    .error {
+        margin: 0;
+        padding: 10px 14px;
+        border-radius: var(--radius-md);
+        background: #fde8ec;
+        color: var(--color-error);
+        font-weight: 700;
+        font-size: 14px;
+    }
+    .note {
+        margin: 0;
+        color: var(--color-muted);
+        font-size: 15px;
+    }
+</style>

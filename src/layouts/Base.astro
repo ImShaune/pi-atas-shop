@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import { ClientRouter } from "astro:transitions";
 
 interface Props {
     title: string;
@@ -8,23 +9,40 @@ interface Props {
 const { title } = Astro.props;
 ---
 
+<!doctype html>
 <html lang="es">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
+        <ClientRouter />
     </head>
     <body>
-        <header class="site-header">
+        <header class="site-header" transition:persist>
             <div class="container header-inner">
                 <a href="/" class="logo">
                     Piñatas a pedido
                 </a>
-                <nav>
-                    <a href="/carrito" class="btn btn-secondary">
-                        Carrito
-                    </a>
-                </nav>
+                <a href="/carrito" class="cart-link" aria-label="Ver carrito">
+                    <svg
+                        viewBox="0 0 24 24"
+                        width="24"
+                        height="24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                        <line x1="3" y1="6" x2="21" y2="6" />
+                        <path d="M16 10a4 4 0 0 1-8 0" />
+                    </svg>
+                    <span class="cart-count" id="cart-count" hidden>
+                        0
+                    </span>
+                </a>
             </div>
         </header>
 
@@ -39,6 +57,80 @@ const { title } = Astro.props;
         </footer>
     </body>
 </html>
+
+<script>
+    import { gsap } from "gsap";
+    import { ScrollTrigger } from "gsap/ScrollTrigger";
+
+    gsap.registerPlugin(ScrollTrigger);
+
+    function animatePage() {
+        ScrollTrigger.getAll().forEach((t) => t.kill());
+
+        const reduce = window.matchMedia(
+            "(prefers-reduced-motion: reduce)",
+        ).matches;
+        if (reduce) return;
+
+        gsap.from("main > *", {
+            y: 16,
+            opacity: 0,
+            duration: 0.45,
+            ease: "power2.out",
+            stagger: 0.06,
+            clearProps: "transform,opacity",
+        });
+
+        document.querySelectorAll<HTMLElement>(".grid").forEach((grid) => {
+            gsap.from(grid.querySelectorAll("[data-animate]"), {
+                y: 30,
+                opacity: 0,
+                duration: 0.5,
+                ease: "power2.out",
+                stagger: 0.08,
+                clearProps: "transform,opacity",
+                scrollTrigger: {
+                    trigger: grid,
+                    start: "top 85%",
+                },
+            });
+        });
+    }
+
+    async function refreshCartCount() {
+        try {
+            const res = await fetch("/api/cart/count", { cache: "no-store" });
+            const { count } = (await res.json()) as { count: number };
+            const el = document.getElementById("cart-count");
+            if (!el) return;
+
+            const previous = Number(el.textContent ?? 0);
+            el.textContent = String(count);
+            el.hidden = count === 0;
+
+            // Pequeño rebote cuando el número sube.
+            if (
+                count > previous &&
+                !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ) {
+                gsap.fromTo(
+                    el,
+                    { scale: 1.5 },
+                    { scale: 1, duration: 0.4, ease: "back.out(2)" },
+                );
+            }
+        } catch {
+            // Si falla la red, el contador queda como estaba.
+        }
+    }
+
+    document.addEventListener("astro:page-load", () => {
+        animatePage();
+        refreshCartCount();
+    });
+
+    window.addEventListener("cart:updated", refreshCartCount);
+</script>
 
 <style>
     .site-header {
