@@ -1,4 +1,5 @@
 ---
+import Base from "../layouts/Base.astro";
 import { sql } from "../lib/db";
 
 export const prerender = false;
@@ -17,40 +18,58 @@ if (orderId) {
 const confirmed = status === "confirmed";
 ---
 
-<html lang="es">
-    <head>
-        <meta charset="utf-8" />
-        <title>Gracias por tu pedido</title>
-    </head>
-    <body>
+<Base title="Gracias por tu pedido">
+    <section class="section container center">
         {!orderId || !status ? (
             <>
                 <h1>No encontramos tu pedido</h1>
-                <p>
-                    <a href="/">Volver al catálogo</a>
-                </p>
+                <a href="/" class="btn btn-primary">
+                    Volver al catálogo
+                </a>
             </>
         ) : confirmed ? (
             <>
+                <div class="icon" aria-hidden="true">
+                    🎉
+                </div>
                 <h1>¡Gracias por tu pedido!</h1>
                 <p>
                     Recibimos tu seña. Tu número de pedido es{" "}
                     <strong>#{orderId}</strong>.
                 </p>
                 <p>
-                    Te avisamos por email cuando tu piñata esté lista para
+                    Te avisamos por WhatsApp cuando tu piñata esté lista para
                     retirar.
                 </p>
+                <a href="/" class="btn btn-secondary">
+                    Seguir comprando
+                </a>
             </>
         ) : (
             <>
+                <div class="icon" aria-hidden="true">
+                    ⏳
+                </div>
                 <h1>Estamos confirmando tu pago</h1>
                 <p>
                     Tu pedido es <strong>#{orderId}</strong>. Mercado Pago puede
-                    tardar unos minutos en avisarnos. Recargá la página en un
-                    rato.
+                    tardar unos minutos en avisarnos.
                 </p>
+                <p>Recargá la página en un rato.</p>
             </>
         )}
-    </body>
-</html>
+    </section>
+</Base>
+
+<style>
+    .center {
+        text-align: center;
+        display: grid;
+        gap: var(--space-md);
+        justify-items: center;
+        padding-block: var(--space-section);
+    }
+    .icon {
+        font-size: 72px;
+    }
+</style>

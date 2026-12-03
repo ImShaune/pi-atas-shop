@@ -1,4 +1,5 @@
 ---
+import Base from "../../layouts/Base.astro";
 import { sql } from "../../lib/db";
 import Configurator from "../../components/Configurator";
 import type { Product, ProductOption } from "../../types/models";
@@ -36,19 +37,47 @@ const options: ProductOption[] = rows.map((o) => ({
 }));
 ---
 
-<html lang="es">
-  <head>
-    <meta charset="utf-8" />
-    <title>{product.name}</title>
-  </head>
-  <body>
-    <h1>{product.name}</h1>
-    <p>{product.description}</p>
-    <Configurator
-      client:load
-      productId={product.id}
-      basePrice={basePrice}
-      options={options}
-    />
-  </body>
-</html>
+<Base title={product.name}>
+  <section class="section container detail">
+    <div class="media card" aria-hidden="true">
+      🪅
+    </div>
+
+    <div class="info">
+      <h1>{product.name}</h1>
+      <p class="desc">{product.description}</p>
+      <Configurator
+        client:load
+        productId={product.id}
+        basePrice={basePrice}
+        options={options}
+      />
+    </div>
+  </section>
+</Base>
+
+<style>
+  .detail {
+    display: grid;
+    gap: var(--space-xl);
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 900px) {
+    .detail {
+      grid-template-columns: 1fr 1fr;
+      align-items: start;
+    }
+  }
+  .media {
+    height: 360px;
+    display: grid;
+    place-items: center;
+    font-size: 120px;
+    background: var(--color-surface);
+  }
+  .desc {
+    color: var(--color-muted);
+    font-size: 1.05rem;
+    margin-bottom: var(--space-lg);
+  }
+</style>

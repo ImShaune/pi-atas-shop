@@ -1,0 +1,163 @@
+@import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;700;800&display=swap");
+
+:root {
+    --color-primary: #ff5c8a;
+    --color-primary-hover: #f2497a;
+    --color-accent: #ffc93c;
+    --color-secondary: #4cc9f0;
+    --color-ink: #2d2a4a;
+    --color-body: #4a4762;
+    --color-muted: #8e8aa8;
+    --color-canvas: #ffffff;
+    --color-surface: #fff8ec;
+    --color-border: #f0e6d8;
+    --color-error: #e63946;
+    --color-success: #6bcb77;
+
+    --font-display: "Fredoka", Arial, sans-serif;
+    --font-body: "Nunito", Arial, sans-serif;
+
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 32px;
+    --space-section: 80px;
+
+    --radius-md: 16px;
+    --radius-lg: 24px;
+    --radius-pill: 9999px;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.55;
+    color: var(--color-body);
+    background: var(--color-surface);
+}
+
+h1,
+h2,
+h3 {
+    font-family: var(--font-display);
+    color: var(--color-ink);
+    line-height: 1.15;
+    margin: 0 0 var(--space-md);
+}
+
+h1 {
+    font-size: clamp(2rem, 5vw, 3rem);
+    font-weight: 700;
+}
+
+h2 {
+    font-size: clamp(1.5rem, 3.5vw, 2rem);
+    font-weight: 600;
+}
+
+h3 {
+    font-size: 1.25rem;
+    font-weight: 500;
+}
+
+a {
+    color: var(--color-primary);
+    text-decoration: none;
+}
+
+img {
+    max-width: 100%;
+    display: block;
+}
+
+/* Botones */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    padding: 14px 32px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-body);
+    font-size: 18px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.btn:hover {
+    transform: translateY(-2px);
+}
+
+.btn:focus-visible {
+    outline: 3px solid var(--color-secondary);
+    outline-offset: 2px;
+}
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.btn-primary {
+    background: var(--color-primary);
+    color: #fff;
+}
+
+.btn-primary:hover {
+    background: var(--color-primary-hover);
+}
+
+.btn-accent {
+    background: var(--color-accent);
+    color: var(--color-ink);
+}
+
+.btn-secondary {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    border-color: var(--color-border);
+}
+
+/* Tarjetas */
+.card {
+    background: var(--color-canvas);
+    border-radius: var(--radius-lg);
+    padding: var(--space-lg);
+    box-shadow: 0 4px 12px rgba(45, 42, 74, 0.08);
+}
+
+/* Contenedor y layout */
+.container {
+    width: min(1200px, 100% - 2 * var(--space-lg));
+    margin-inline: auto;
+}
+
+.section {
+    padding-block: var(--space-section);
+}
+
+/* Movimiento reducido */
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}
