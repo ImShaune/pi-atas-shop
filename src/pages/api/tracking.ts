@@ -1,54 +1,39 @@
 import type { APIRoute } from "astro";
 import { sql } from "../../lib/db";
+import { signOrderId } from "../../lib/tracking-token";
 
 export const prerender = false;
 
-const STEPS = [
-    { key: "confirmed", label: "Seña recibida" },
-    { key: "in_production", label: "En producción" },
-    { key: "ready", label: "Listo para retirar" },
-    { key: "delivered", label: "Entregado" },
-];
-
-const json = (body: unknown, status = 200) =>
-    new Response(JSON.stringify(body), {
-        status,
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-    });
-
-export const POST: APIRoute = async ({ request }) => {
-    const body = await request.json().catch(() => ({} as Record<string, unknown>));
-    const orderId = String(body.orderId ?? "").replace(/\D/g, "").slice(0, 9);
-    const email = String(body.email ?? "").trim().toLowerCase();
+export const POST: APIRoute = async ({ request, cookies, redirect }) => {
+    const form = await request.formData();
+    const orderId = String(form.get("orderId") ?? "").replace(/\D/g, "").slice(0, 9);
+    const email = String(form.get("email") ?? "").trim().toLowerCase();
 
     if (!orderId || !/^\S+@\S+\.\S+$/.test(email)) {
-        return json({ ok: false, error: "Completá el número de pedido y el email." }, 400);
+        return redirect("/seguimiento?error=1", 303);
     }
 
-    // Coincidencia exacta de pedido y email. Si no coincide, el mensaje es el mismo
-    // para no revelar si un pedido existe.
+    // Mismo mensaje si el pedido no existe o el email no coincide, para no revelar datos.
     const [row] = (await sql`
-    SELECT o.id, o.status, o.estimated_ready_date
+    SELECT o.id
     FROM orders o
     JOIN customers c ON c.id = o.customer_id
     WHERE o.id = ${Number(orderId)}
       AND lower(c.email) = ${email}
       AND o.status <> 'draft'
-  `) as { id: number; status: string; estimated_ready_date: string | null }[];
+  `) as { id: number }[];
 
     if (!row) {
-        return json({ ok: false, error: "No encontramos un pedido con esos datos." }, 404);
+        return redirect("/seguimiento?error=1", 303);
     }
 
-    return json({
-        ok: true,
-        order: {
-            id: row.id,
-            status: row.status,
-            estimatedReadyDate: row.estimated_ready_date
-                ? String(row.estimated_ready_date).slice(0, 10)
-                : null,
-            steps: STEPS,
-        },
+    cookies.set("track_order", signOrderId(row.id), {
+        path: "/",
+        httpOnly: true,
+        sameSite: "lax",
+        secure: import.meta.env.PROD,
+        maxAge: 60 * 10,
     });
+
+    return redirect("/seguimiento/resultado", 303);
 };

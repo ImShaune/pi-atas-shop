@@ -2,13 +2,20 @@
 import Base from "../layouts/Base.astro";
 import { sql } from "../lib/db";
 import { getDraftByToken, listItems } from "../lib/cart";
+import {
+    MIN_LEAD_DAYS,
+    RUSH_SURCHARGE_PERCENT,
+    firstAllowedDate,
+    standardMinDate,
+    todayAR,
+} from "../lib/delivery";
 
 export const prerender = false;
 
 const draft = await getDraftByToken(Astro.cookies.get("cart")?.value);
 const rawItems = draft ? await listItems(draft.id) : [];
 
-// Nombres de las opciones, para mostrar "Materiales" en lugar de un id.
+// Nombres de las opciones, para mostrar "Notas" en lugar de un id.
 const optionNames = new Map<string, string>(
     (
         (await sql`SELECT id, name FROM product_options`) as {
@@ -26,9 +33,14 @@ const items = rawItems.map((item) => ({
         .map(([k, v]) => `${optionNames.get(k) ?? "Opción"}: ${v}`),
 }));
 
-const total = items.reduce((sum, i) => sum + i.unit_price, 0);
-const deposit = Math.round(total * 0.5);
+const subtotal = items.reduce((sum, i) => sum + i.unit_price, 0);
+const deposit = Math.round(subtotal * 0.5);
+
+const today = todayAR();
+const minDate = firstAllowedDate(today);
+const standardMin = standardMinDate(today);
 const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
+const defaultStatus = `Pedidos con al menos ${MIN_LEAD_DAYS} días de anticipación. Si elegís una fecha más cercana, aplica un recargo del ${RUSH_SURCHARGE_PERCENT}%.`;
 ---
 
 <Base title="Carrito">
@@ -74,85 +86,299 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
 
             <aside class="card summary">
                 <h2>Resumen</h2>
-                <p>
-                    Total: <strong id="cart-total">{fmt(total)}</strong>
-                </p>
-                <p>
+
+                <dl class="summary-rows">
+                    <div class="summary-row">
+                        <dt>Subtotal</dt>
+                        <dd id="cart-subtotal">{fmt(subtotal)}</dd>
+                    </div>
+                    <div
+                        class="summary-row rush"
+                        id="cart-surcharge-row"
+                        hidden
+                    >
+                        <dt>
+                            Recargo por entrega urgente (
+                            {RUSH_SURCHARGE_PERCENT}%)
+                        </dt>
+                        <dd id="cart-surcharge">$0</dd>
+                    </div>
+                    <div class="summary-row summary-total">
+                        <dt>Total</dt>
+                        <dd id="cart-total">{fmt(subtotal)}</dd>
+                    </div>
+                </dl>
+
+                <p class="deposit-line">
                     Seña para confirmar (50%):{" "}
                     <strong class="deposit" id="cart-deposit">
                         {fmt(deposit)}
                     </strong>
                 </p>
-                <p class="note">El saldo se paga al retirar en el taller.</p>
 
                 <form id="checkout" class="checkout">
-                    <label>
-                        Nombre
-                        <input name="name" required />
+                    <div class="field">
+                        <span class="field-label">Día de retiro</span>
+
+                        <div
+                            class="cal"
+                            id="cal"
+                            data-min={minDate}
+                            data-standard={standardMin}
+                            data-today={today}
+                        >
+                            <div class="cal-head">
+                                <button
+                                    type="button"
+                                    class="cal-nav"
+                                    id="cal-prev"
+                                    aria-label="Mes anterior"
+                                >
+                                    ‹
+                                </button>
+                                <strong
+                                    class="cal-title"
+                                    id="cal-title"
+                                ></strong>
+                                <button
+                                    type="button"
+                                    class="cal-nav"
+                                    id="cal-next"
+                                    aria-label="Mes siguiente"
+                                >
+                                    ›
+                                </button>
+                            </div>
+
+                            <div class="cal-week" aria-hidden="true">
+                                <span>L</span>
+                                <span>M</span>
+                                <span>X</span>
+                                <span>J</span>
+                                <span>V</span>
+                                <span>S</span>
+                                <span>D</span>
+                            </div>
+
+                            <div class="cal-grid" id="cal-grid"></div>
+
+                            <div class="cal-legend">
+                                <span>
+                                    <i class="dot ok"></i>Sin recargo
+                                </span>
+                                <span>
+                                    <i class="dot rush-dot"></i>Con recargo
+                                </span>
+                            </div>
+                        </div>
+
+                        <input
+                            type="hidden"
+                            name="pickupDate"
+                            id="pickup-value"
+                        />
+                        <p
+                            class="note"
+                            id="pickup-status"
+                            data-default={defaultStatus}
+                        >
+                            {defaultStatus}
+                        </p>
+                    </div>
+
+                    <label class="field">
+                        <span class="field-label">Nombre</span>
+                        <input name="name" required class="field-control" />
                     </label>
-                    <label>
-                        Email
-                        <input name="email" type="email" required />
+                    <label class="field">
+                        <span class="field-label">Email</span>
+                        <input
+                            name="email"
+                            type="email"
+                            required
+                            class="field-control"
+                        />
                     </label>
-                    <label>
-                        Teléfono
-                        <input name="phone" />
+                    <label class="field">
+                        <span class="field-label">Teléfono</span>
+                        <input name="phone" class="field-control" />
                     </label>
+
                     <p class="note">
                         <strong>Entrega:</strong> retiro en taller.
                     </p>
                     <input type="hidden" name="deliveryType" value="pickup" />
-                    <button type="submit" class="btn btn-primary">
+                    <button type="submit" class="btn btn-primary btn-block">
                         Confirmar pedido
                     </button>
                 </form>
             </aside>
         </div>
+
+        <div
+            id="cart-config"
+            hidden
+            data-percent={RUSH_SURCHARGE_PERCENT}
+            data-standard-min={standardMin}
+        ></div>
     </section>
 </Base>
 
 <script>
     import { gsap } from "gsap";
+    import { round2, surchargeAmount } from "../lib/delivery";
 
+    const MONTHS = [
+        "enero",
+        "febrero",
+        "marzo",
+        "abril",
+        "mayo",
+        "junio",
+        "julio",
+        "agosto",
+        "septiembre",
+        "octubre",
+        "noviembre",
+        "diciembre",
+    ];
+    const MAX_MONTHS_AHEAD = 6;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const isoOf = (y: number, m: number, d: number) =>
+        `${y}-${pad(m + 1)}-${pad(d)}`;
     const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
+    const reduceMotion = () =>
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const cal = { y: 0, m: 0, minY: 0, minM: 0, min: "", standard: "" };
+
+    function setText(id: string, text: string) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    }
+
+    function pickedDate(): string {
+        return (
+            (document.getElementById("pickup-value") as HTMLInputElement | null)
+                ?.value ?? ""
+        );
+    }
+
+    // Recalcula el resumen según los precios de las tarjetas y la fecha elegida.
+    function computeSummary() {
+        const cfg = document.getElementById("cart-config");
+        const percent = Number(cfg?.dataset.percent ?? 0);
+        const standardMin = cfg?.dataset.standardMin ?? "";
+
+        const cards = document.querySelectorAll<HTMLElement>("[data-item]");
+        const layout = document.getElementById("cart-layout");
+        const empty = document.getElementById("cart-empty");
+
+        if (cards.length === 0) {
+            if (layout) layout.hidden = true;
+            if (empty) empty.hidden = false;
+            return;
+        }
+        if (layout) layout.hidden = false;
+        if (empty) empty.hidden = true;
+
+        const subtotal = Array.from(cards).reduce(
+            (s, el) => s + Number(el.dataset.price),
+            0,
+        );
+        const date = pickedDate();
+        const rush = date !== "" && date < standardMin;
+        const surcharge = rush ? surchargeAmount(subtotal, percent) : 0;
+        const total = round2(subtotal + surcharge);
+        const deposit = Math.round(total * 0.5);
+
+        setText("cart-subtotal", fmt(subtotal));
+        setText("cart-surcharge", `+${fmt(surcharge)}`);
+        setText("cart-total", fmt(total));
+        setText("cart-deposit", fmt(deposit));
+
+        const row = document.getElementById("cart-surcharge-row");
+        if (row) row.hidden = !rush;
+
+        const status = document.getElementById("pickup-status");
+        if (status) {
+            if (date === "") status.textContent = status.dataset.default ?? "";
+            else if (rush)
+                status.textContent = `Fecha urgente: se aplica un recargo del ${percent}%.`;
+            else status.textContent = "Fecha con anticipación: sin recargo.";
+        }
+    }
+
+    function monthsFromMin(): number {
+        return (cal.y - cal.minY) * 12 + (cal.m - (cal.minM - 1));
+    }
+
+    function renderCalendar() {
+        const grid = document.getElementById("cal-grid");
+        const title = document.getElementById("cal-title");
+        const prev = document.getElementById(
+            "cal-prev",
+        ) as HTMLButtonElement | null;
+        const next = document.getElementById(
+            "cal-next",
+        ) as HTMLButtonElement | null;
+        if (!grid || !title) return;
+
+        const first = new Date(Date.UTC(cal.y, cal.m, 1));
+        const days = new Date(Date.UTC(cal.y, cal.m + 1, 0)).getUTCDate();
+        const lead = (first.getUTCDay() + 6) % 7;
+        const selected = pickedDate();
+
+        title.textContent = `${MONTHS[cal.m]} ${cal.y}`;
+        if (prev) prev.disabled = monthsFromMin() <= 0;
+        if (next) next.disabled = monthsFromMin() >= MAX_MONTHS_AHEAD;
+
+        let html = "";
+        for (let i = 0; i < lead; i++)
+            html += `<span class="cal-empty"></span>`;
+
+        for (let d = 1; d <= days; d++) {
+            const iso = isoOf(cal.y, cal.m, d);
+            const classes = ["cal-day"];
+            if (iso >= cal.min && iso < cal.standard) classes.push("rush");
+            if (iso === selected) classes.push("selected");
+            const disabled = iso < cal.min ? "disabled" : "";
+            html += `<button type="button" class="${classes.join(" ")}" data-iso="${iso}" ${disabled} aria-label="${d} de ${MONTHS[cal.m]}">${d}</button>`;
+        }
+
+        grid.innerHTML = html;
+    }
+
+    function initCalendar() {
+        const el = document.getElementById("cal");
+        if (!el) return;
+
+        cal.min = el.dataset.min ?? "";
+        cal.standard = el.dataset.standard ?? "";
+        const [minY, minM] = cal.min.split("-").map(Number);
+        cal.minY = minY;
+        cal.minM = minM;
+
+        const chosen = pickedDate();
+        const [y, m] = (chosen || cal.min).split("-").map(Number);
+        cal.y = y;
+        cal.m = m - 1;
+
+        renderCalendar();
+    }
 
     // Evita registrar los listeners otra vez cuando ClientRouter vuelve a esta página.
     if (!(window as any).__cartBound) {
         (window as any).__cartBound = true;
 
-        function refreshSummary() {
-            const cards = document.querySelectorAll<HTMLElement>("[data-item]");
-            const total = Array.from(cards).reduce(
-                (sum, el) => sum + Number(el.dataset.price),
-                0,
-            );
-            const deposit = Math.round(total * 0.5);
-
-            const totalEl = document.getElementById("cart-total");
-            const depositEl = document.getElementById("cart-deposit");
-            if (totalEl) totalEl.textContent = fmt(total);
-            if (depositEl) depositEl.textContent = fmt(deposit);
-
-            if (cards.length === 0) {
-                const layout = document.getElementById("cart-layout");
-                const empty = document.getElementById("cart-empty");
-                if (layout) layout.hidden = true;
-                if (empty) empty.hidden = false;
-            }
-
-            window.dispatchEvent(new Event("cart:updated"));
-        }
-
         function removeCard(article: HTMLElement) {
-            const reduce = window.matchMedia(
-                "(prefers-reduced-motion: reduce)",
-            ).matches;
             const done = () => {
                 article.remove();
-                refreshSummary();
+                computeSummary();
+                window.dispatchEvent(new Event("cart:updated"));
             };
 
-            if (reduce) {
+            if (reduceMotion()) {
                 done();
                 return;
             }
@@ -178,9 +404,37 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
         }
 
         document.addEventListener("click", async (e) => {
-            const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
-                "[data-remove]",
+            const target = e.target as HTMLElement;
+
+            // Navegación del calendario.
+            const nav = target.closest<HTMLButtonElement>(
+                "#cal-prev, #cal-next",
             );
+            if (nav) {
+                if (nav.disabled) return;
+                const step = nav.id === "cal-next" ? 1 : -1;
+                const d = new Date(Date.UTC(cal.y, cal.m + step, 1));
+                cal.y = d.getUTCFullYear();
+                cal.m = d.getUTCMonth();
+                renderCalendar();
+                return;
+            }
+
+            // Elegir un día.
+            const day = target.closest<HTMLButtonElement>("[data-iso]");
+            if (day) {
+                if (day.disabled) return;
+                const input = document.getElementById(
+                    "pickup-value",
+                ) as HTMLInputElement | null;
+                if (input) input.value = day.dataset.iso ?? "";
+                renderCalendar();
+                computeSummary();
+                return;
+            }
+
+            // Quitar una piñata.
+            const btn = target.closest<HTMLButtonElement>("[data-remove]");
             if (!btn) return;
 
             const article = btn.closest<HTMLElement>("[data-item]");
@@ -202,6 +456,11 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
             const form = e.target as HTMLFormElement;
             if (form.id !== "checkout") return;
             e.preventDefault();
+
+            if (pickedDate() === "") {
+                alert("Elegí el día de retiro.");
+                return;
+            }
 
             const submit = form.querySelector<HTMLButtonElement>(
                 "button[type=submit]",
@@ -229,14 +488,19 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
                 }
             }
         });
+
+        document.addEventListener("astro:page-load", () => {
+            computeSummary();
+            initCalendar();
+        });
     }
 </script>
 
 <style>
-    .layout[hidden],
-    .empty[hidden] {
-        display: none;
+    [hidden] {
+        display: none !important;
     }
+
     .layout {
         display: grid;
         gap: var(--space-lg);
@@ -273,39 +537,220 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
         display: grid;
         gap: 4px;
     }
-    .summary p {
-        margin: 0 0 var(--space-xs);
+
+    .summary-rows {
+        margin: 0 0 var(--space-md);
+        display: grid;
+        gap: 10px;
+    }
+    .summary-row {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-md);
+        font-size: 15px;
+    }
+    .summary-row dt {
+        color: var(--color-muted);
+    }
+    .summary-row dd {
+        margin: 0;
+        font-weight: 700;
+        color: var(--color-ink);
+    }
+    .summary-row.rush dd {
+        color: #b26a00;
+    }
+    .summary-total {
+        padding-top: 10px;
+        border-top: 1px dashed var(--color-border);
+        font-size: 17px;
+    }
+    .summary-total dt {
+        color: var(--color-ink);
+        font-weight: 800;
+    }
+    .summary-total dd {
+        font-family: var(--font-display);
+        font-size: 1.4rem;
+        color: var(--color-primary);
+    }
+    .deposit-line {
+        margin: 0 0 var(--space-lg);
+        font-size: 15px;
     }
     .deposit {
         color: var(--color-primary);
     }
+
     .note {
-        font-size: 14px;
+        font-size: 13px;
         color: var(--color-muted);
+        margin: 0;
     }
+
     .checkout {
         display: grid;
-        gap: var(--space-sm);
-        margin-top: var(--space-lg);
+        gap: var(--space-md);
+        padding-top: var(--space-md);
+        border-top: 1px solid var(--color-border);
     }
-    .checkout label {
+    .checkout .field {
         display: grid;
-        gap: 4px;
-        font-weight: 700;
-        color: var(--color-ink);
-        font-size: 14px;
+        gap: 8px;
     }
-    .checkout input {
+    .field-label {
+        font-weight: 800;
+        font-size: 14px;
+        color: var(--color-ink);
+    }
+    .checkout .field-control {
         padding: 12px 16px;
         border: 1px solid var(--color-border);
         border-radius: var(--radius-md);
         font: inherit;
         color: var(--color-ink);
+        background: var(--color-canvas);
     }
-    .checkout input:focus {
+    .checkout .field-control:focus {
         outline: none;
         border-color: var(--color-primary);
     }
+
+    /* Calendario */
+    .cal {
+        display: grid;
+        gap: 12px;
+        padding: 14px;
+        border-radius: 20px;
+        background: #fff7f0;
+        box-shadow: inset 0 2px 6px rgba(45, 42, 74, 0.06);
+    }
+    .cal-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-sm);
+    }
+    .cal-title {
+        font-family: var(--font-display);
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: var(--color-ink);
+        text-transform: capitalize;
+    }
+    .cal-nav {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border: none;
+        border-radius: 50%;
+        background: var(--color-canvas);
+        color: var(--color-ink);
+        font-size: 20px;
+        font-weight: 800;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(45, 42, 74, 0.1);
+        transition: transform 0.15s ease;
+    }
+    .cal-nav:hover:not(:disabled) {
+        transform: scale(1.06);
+    }
+    .cal-nav:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+        box-shadow: none;
+    }
+
+    .cal-week,
+    .cal-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 6px;
+        text-align: center;
+    }
+    .cal-week span {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--color-muted);
+    }
+    .cal-empty {
+        display: block;
+    }
+
+    .cal-day {
+        position: relative;
+        aspect-ratio: 1;
+        display: grid;
+        place-items: center;
+        border: none;
+        border-radius: 12px;
+        background: var(--color-canvas);
+        font: inherit;
+        font-weight: 700;
+        font-size: 14px;
+        color: var(--color-ink);
+        cursor: pointer;
+        transition:
+            transform 0.15s ease,
+            background-color 0.15s ease,
+            box-shadow 0.15s ease;
+    }
+    .cal-day:hover:not(:disabled) {
+        transform: translateY(-1px);
+        background: #fff1f5;
+    }
+    .cal-day:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
+        background: transparent;
+    }
+    .cal-day.rush::after {
+        content: "";
+        position: absolute;
+        bottom: 5px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #f59e0b;
+    }
+    .cal-day.selected {
+        background: linear-gradient(
+            135deg,
+            var(--color-primary),
+            var(--color-accent)
+        );
+        color: #fff;
+        box-shadow: 0 6px 14px rgba(255, 92, 138, 0.3);
+    }
+    .cal-day.selected.rush::after {
+        background: #fff;
+    }
+
+    .cal-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        font-size: 12px;
+        color: var(--color-muted);
+    }
+    .dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 6px;
+        border-radius: 50%;
+        vertical-align: middle;
+    }
+    .dot.ok {
+        background: var(--color-primary);
+    }
+    .dot.rush-dot {
+        background: #f59e0b;
+    }
+
     .btn-small {
         padding: 8px 16px;
         font-size: 15px;

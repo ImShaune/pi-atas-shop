@@ -221,6 +221,12 @@ img {
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
+/* Los inputs de texto no tienen flecha de desplegable */
+input.field-control {
+    background-image: none;
+    padding-right: 16px;
+}
+
 .field-control:focus {
     outline: none;
     border-color: var(--color-primary);

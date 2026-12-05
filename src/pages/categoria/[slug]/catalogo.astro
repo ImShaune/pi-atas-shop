@@ -9,15 +9,16 @@ const category = getCategory(Astro.params.slug ?? "");
 if (!category) return new Response("Categoría no encontrada", { status: 404 });
 
 const products = (await sql`
-  SELECT id, name, description, base_price
+  SELECT id, slug, name, base_price, image_url
   FROM products
   WHERE category = ${category.slug} AND active = true
-  ORDER BY base_price, id
+  ORDER BY name
 `) as {
     id: number;
+    slug: string;
     name: string;
-    description: string | null;
     base_price: string;
+    image_url: string | null;
 }[];
 
 const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
@@ -44,16 +45,38 @@ const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
             <div class="grid">
                 {products.map((p) => (
                     <article class="card product" data-animate>
-                        <h3>{p.name}</h3>
-                        {p.description && <p class="desc">{p.description}</p>}
-                        <p class="price">{fmt(p.base_price)}</p>
-                        <button
-                            type="button"
-                            class="btn btn-primary"
-                            data-add={p.id}
+                        <a
+                            href={`/productos/${p.slug}`}
+                            class="product-media"
+                            aria-label={`Ver ${p.name}`}
                         >
-                            Agregar al carrito
-                        </button>
+                            {p.image_url ? (
+                                <img
+                                    src={p.image_url}
+                                    alt={p.name}
+                                    loading="lazy"
+                                    decoding="async"
+                                />
+                            ) : (
+                                <span aria-hidden="true">🪅</span>
+                            )}
+                        </a>
+
+                        <h3>{p.name}</h3>
+                        <p class="price">{fmt(p.base_price)}</p>
+
+                        <div class="card-actions">
+                            <button
+                                type="button"
+                                class="btn btn-primary"
+                                data-add={p.id}
+                            >
+                                Agregar al carrito
+                            </button>
+                            <a href={`/productos/${p.slug}`} class="customize">
+                                Personalizar
+                            </a>
+                        </div>
                     </article>
                 ))}
             </div>
@@ -117,29 +140,55 @@ const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
     .grid {
         display: grid;
         gap: var(--space-lg);
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     }
     .product {
         display: flex;
         flex-direction: column;
         gap: var(--space-xs);
     }
-    .product h3 {
-        margin: 0;
-        font-size: 1.25rem;
+    .product-media {
+        display: grid;
+        place-items: center;
+        aspect-ratio: 4 / 3;
+        overflow: hidden;
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        font-size: 64px;
     }
-    .desc {
-        margin: 0;
-        color: var(--color-muted);
-        font-size: 15px;
-        flex-grow: 1;
+    .product-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.3s ease;
+    }
+    .product-media:hover img {
+        transform: scale(1.04);
+    }
+    .product h3 {
+        margin: var(--space-xs) 0 0;
+        font-size: 1.1rem;
     }
     .price {
         font-family: var(--font-display);
-        font-size: 1.25rem;
+        font-size: 1.2rem;
         font-weight: 600;
-        color: var(--color-ink);
-        margin: var(--space-xs) 0;
+        color: var(--color-primary);
+        margin: 0 0 var(--space-xs);
+    }
+    .card-actions {
+        display: grid;
+        gap: var(--space-xs);
+        margin-top: auto;
+    }
+    .customize {
+        justify-self: center;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--color-muted);
+    }
+    .customize:hover {
+        color: var(--color-primary);
     }
     .empty {
         display: grid;

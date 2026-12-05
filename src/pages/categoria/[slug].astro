@@ -1,5 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
+import { sql } from "../../lib/db";
 import { getCategory } from "../../lib/categories";
 
 export const prerender = false;
@@ -8,6 +9,16 @@ const category = getCategory(Astro.params.slug ?? "");
 if (!category) return new Response("Categoría no encontrada", { status: 404 });
 
 const onlyCustom = category.slug === "personalizadas";
+
+const [row] = (await sql`
+  SELECT COUNT(*)::int AS total, MIN(base_price) AS min_price
+  FROM products
+  WHERE category = ${category.slug} AND active = true
+`) as { total: number; min_price: string | null }[];
+
+const hasCatalog = !onlyCustom && (row?.total ?? 0) > 0;
+const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
+const from = row?.min_price ? `Desde ${fmt(Number(row.min_price))}` : "";
 ---
 
 <Base title={category.name}>
@@ -19,7 +30,7 @@ const onlyCustom = category.slug === "personalizadas";
         <p class="lead">{category.description}</p>
 
         <div class="grid choices">
-            {!onlyCustom && (
+            {hasCatalog && (
                 <a
                     href={`/categoria/${category.slug}/catalogo`}
                     class="card choice"
@@ -33,8 +44,10 @@ const onlyCustom = category.slug === "personalizadas";
                         Piñatas ya diseñadas, listas para elegir y agregar al
                         carrito.
                     </p>
+                    {from && <p class="choice-price">{from}</p>}
                 </a>
             )}
+
             <a
                 href={`/categoria/${category.slug}/personalizar`}
                 class="card choice"
@@ -48,6 +61,9 @@ const onlyCustom = category.slug === "personalizadas";
                     Contanos tu idea y te respondemos por WhatsApp con el
                     presupuesto.
                 </p>
+                {category.priceNote && (
+                    <p class="choice-price">{category.priceNote}</p>
+                )}
             </a>
         </div>
     </section>
@@ -93,5 +109,11 @@ const onlyCustom = category.slug === "personalizadas";
     .choice p {
         margin: 0;
         color: var(--color-muted);
+    }
+    .choice-price {
+        font-family: var(--font-display);
+        font-weight: 600;
+        color: var(--color-primary) !important;
+        margin-top: var(--space-xs) !important;
     }
 </style>

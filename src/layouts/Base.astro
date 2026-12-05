@@ -267,7 +267,10 @@ const year = new Date().getFullYear();
             </div>
 
             <div class="container footer-bottom">
-                <p>© {year} Manos Mágicas.</p>
+                <p>© {year} Manos Mágicas. Todos los derechos reservados.</p>
+                <a href="/admin" class="admin-link">
+                    Acceso para el dueño
+                </a>
             </div>
         </footer>
     </body>
@@ -296,6 +299,7 @@ const year = new Date().getFullYear();
             clearProps: "transform,opacity",
         });
 
+        // Tarjetas: suben con un giro leve, crecen desde chicas y se enfocan al aparecer.
         document.querySelectorAll<HTMLElement>(".grid").forEach((grid) => {
             const cards = grid.querySelectorAll<HTMLElement>("[data-animate]");
             if (cards.length === 0) return;
@@ -365,13 +369,13 @@ const year = new Date().getFullYear();
         close?.addEventListener("click", () => setOpen(false));
 
         document.addEventListener("keydown", (e) => {
-            if (e.key === "Escape" && !panel.hidden) setOpen(false);
+            if (e.key === "Escape" && panel.hidden === false) setOpen(false);
         });
 
         document.addEventListener("click", (e) => {
             const target = e.target as Node;
             if (
-                !panel.hidden &&
+                panel.hidden === false &&
                 !panel.contains(target) &&
                 !toggle.contains(target)
             ) {
@@ -379,6 +383,27 @@ const year = new Date().getFullYear();
             }
         });
     }
+
+    // Cierra el panel de contacto al cambiar de página.
+    document.addEventListener("astro:before-swap", () => {
+        const panel = document.getElementById("contact-panel");
+        const toggle = document.getElementById("contact-toggle");
+        if (panel) panel.hidden = true;
+        toggle?.setAttribute("aria-expanded", "false");
+        document.body.style.overflow = "";
+    });
+
+    // Cierra el panel al tocar cualquier opción, incluidas las que abren otra pestaña.
+    document.addEventListener("click", (e) => {
+        const link = (e.target as HTMLElement).closest<HTMLAnchorElement>(
+            "#contact-panel a",
+        );
+        if (!link) return;
+        const panel = document.getElementById("contact-panel");
+        const toggle = document.getElementById("contact-toggle");
+        if (panel) panel.hidden = true;
+        toggle?.setAttribute("aria-expanded", "false");
+    });
 
     document.addEventListener("astro:page-load", () => {
         animatePage();

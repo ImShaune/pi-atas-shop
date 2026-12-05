@@ -1,0 +1,254 @@
+---
+import Base from "../../layouts/Base.astro";
+import { sql } from "../../lib/db";
+import { readOrderId } from "../../lib/tracking-token";
+
+export const prerender = false;
+
+const orderId = readOrderId(Astro.cookies.get("track_order")?.value);
+if (!orderId) {
+    return Astro.redirect("/seguimiento");
+}
+
+const [order] = (await sql`
+  SELECT id, status, estimated_ready_date
+  FROM orders
+  WHERE id = ${orderId} AND status <> 'draft'
+`) as { id: number; status: string; estimated_ready_date: string | null }[];
+
+if (!order) {
+    return Astro.redirect("/seguimiento?error=1");
+}
+
+const STEPS = [
+    { key: "confirmed", label: "Seña recibida" },
+    { key: "in_production", label: "En producción" },
+    { key: "ready", label: "Listo para retirar" },
+    { key: "delivered", label: "Entregado" },
+];
+
+const current = STEPS.findIndex((s) => s.key === order.status);
+const currentLabel = STEPS[current]?.label ?? "";
+
+const eta = order.estimated_ready_date
+    ? (() => {
+          const [y, m, d] = String(order.estimated_ready_date)
+              .slice(0, 10)
+              .split("-");
+          return `${d}/${m}/${y}`;
+      })()
+    : null;
+---
+
+<Base title={`Pedido #${order.id}`}>
+    <section class="section container narrow">
+        <a href="/seguimiento" class="back">
+            ← Consultar otro pedido
+        </a>
+
+        <div class="result-card">
+            {order.status === "pending_deposit" && (
+                <>
+                    <div class="result-head">
+                        <h1>Pedido #{order.id}</h1>
+                        <span class="status-pill status-wait">
+                            Esperando seña
+                        </span>
+                    </div>
+                    <p class="notice">
+                        Todavía estamos esperando el pago de la seña para
+                        empezar a producirlo.
+                    </p>
+                </>
+            )}
+
+            {order.status === "cancelled" && (
+                <>
+                    <div class="result-head">
+                        <h1>Pedido #{order.id}</h1>
+                        <span class="status-pill status-cancelled">
+                            Cancelado
+                        </span>
+                    </div>
+                    <p class="notice notice-error">
+                        Este pedido fue cancelado. Si tenés dudas, escribinos
+                        por WhatsApp.
+                    </p>
+                </>
+            )}
+
+            {current >= 0 && (
+                <>
+                    <div class="result-head">
+                        <h1>Pedido #{order.id}</h1>
+                        <span class="status-pill">{currentLabel}</span>
+                    </div>
+
+                    {eta && (
+                        <p class="eta">
+                            Fecha estimada: <strong>{eta}</strong>
+                        </p>
+                    )}
+
+                    <ol class="timeline">
+                        {STEPS.map((s, i) => (
+                            <li
+                                class={
+                                    i < current
+                                        ? "done"
+                                        : i === current
+                                          ? "current"
+                                          : ""
+                                }
+                            >
+                                <span class="dot" aria-hidden="true"></span>
+                                <span class="step-label">{s.label}</span>
+                            </li>
+                        ))}
+                    </ol>
+                </>
+            )}
+        </div>
+    </section>
+</Base>
+
+<style>
+    .narrow {
+        max-width: 620px;
+    }
+
+    .back {
+        display: inline-block;
+        margin-bottom: var(--space-md);
+        font-weight: 700;
+        color: var(--color-primary);
+    }
+
+    .result-card {
+        display: grid;
+        gap: var(--space-lg);
+        padding: var(--space-xl);
+        background: var(--color-canvas);
+        border-radius: var(--radius-lg);
+        box-shadow:
+            0 1px 2px rgba(45, 42, 74, 0.04),
+            0 8px 24px rgba(45, 42, 74, 0.08);
+    }
+    .result-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+    }
+    .result-head h1 {
+        margin: 0;
+        font-size: 1.8rem;
+    }
+    .status-pill {
+        padding: 6px 14px;
+        border-radius: var(--radius-pill);
+        background: #fff3c4;
+        color: #7a5b00;
+        font-size: 13px;
+        font-weight: 800;
+    }
+    .status-wait {
+        background: var(--color-surface);
+        color: var(--color-body);
+    }
+    .status-cancelled {
+        background: #fde8ec;
+        color: var(--color-error);
+    }
+
+    .eta {
+        margin: 0;
+        font-size: 15px;
+        color: var(--color-body);
+    }
+    .eta strong {
+        color: var(--color-primary);
+    }
+
+    .notice {
+        margin: 0;
+        padding: 14px 16px;
+        border-radius: var(--radius-md);
+        background: var(--color-surface);
+        color: var(--color-body);
+        font-size: 15px;
+        text-align: center;
+    }
+    .notice-error {
+        background: #fde8ec;
+        color: var(--color-error);
+        font-weight: 700;
+    }
+
+    /* Línea de tiempo */
+    .timeline {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+    }
+    .timeline li {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: var(--space-md);
+        padding: 14px 0 14px 4px;
+        color: var(--color-muted);
+        font-weight: 700;
+    }
+    .timeline li::before {
+        content: "";
+        position: absolute;
+        left: 14px;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--color-border);
+    }
+    .timeline li:first-child::before {
+        top: 50%;
+    }
+    .timeline li:last-child::before {
+        bottom: 50%;
+    }
+    .timeline li.done {
+        color: var(--color-ink);
+    }
+    .timeline li.done::before {
+        background: #3fb866;
+    }
+    .timeline li.current {
+        color: var(--color-primary);
+    }
+
+    .dot {
+        position: relative;
+        z-index: 1;
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--color-border);
+        border: 3px solid var(--color-canvas);
+        box-shadow: 0 0 0 1px var(--color-border);
+    }
+    .timeline li.done .dot {
+        background: #3fb866;
+        box-shadow: 0 0 0 1px #3fb866;
+    }
+    .timeline li.current .dot {
+        background: var(--color-primary);
+        box-shadow:
+            0 0 0 1px var(--color-primary),
+            0 0 0 6px rgba(255, 92, 138, 0.2);
+    }
+    .step-label {
+        font-size: 16px;
+    }
+</style>

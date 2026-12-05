@@ -22,6 +22,12 @@ function priceLine(c: Category): string {
 	const min = minByCategory.get(c.slug);
 	return min !== undefined ? `Desde ${fmt(min)}` : "Consultar";
 }
+
+function categoryHref(c: Category): string {
+	return c.slug === "personalizadas"
+		? `/categoria/${c.slug}/personalizar`
+		: `/categoria/${c.slug}/catalogo`;
+}
 ---
 
 <Base title="Piñatas a pedido">
@@ -32,21 +38,28 @@ function priceLine(c: Category): string {
 				Podés llevarte algo ya diseñado del catálogo o pedir una versión
 				personalizada.
 			</p>
+			<a href="#categorias" class="btn btn-primary hero-cta">
+				Ver categorías
+			</a>
 		</div>
 	</section>
 
-	<section class="section container">
+	<section class="section container" id="categorias">
 		<div class="grid">
-			{CATEGORIES.map((c) => (
+			{CATEGORIES.map((c: Category) => (
 				<a
-					href={`/categoria/${c.slug}`}
+					href={categoryHref(c)}
 					class="card category-card"
 					data-animate
 				>
 					<h2>{c.name}</h2>
 					<p class="category-desc">{c.description}</p>
 					<p class="price">{priceLine(c)}</p>
-					<span class="btn btn-primary">Ver opciones</span>
+					<span class="btn btn-primary">
+						{c.slug === "personalizadas"
+							? "Personalizar"
+							: "Ver catálogo"}
+					</span>
 				</a>
 			))}
 		</div>
@@ -62,6 +75,9 @@ function priceLine(c: Category): string {
 		font-size: 1.15rem;
 		max-width: 560px;
 		margin-inline: auto;
+	}
+	.hero-cta {
+		margin-top: var(--space-md);
 	}
 	.grid {
 		display: grid;
