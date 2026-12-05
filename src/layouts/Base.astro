@@ -179,7 +179,7 @@ const year = new Date().getFullYear();
 
                     {address && <iframe
                         class="map-frame"
-                        src={mapsEmbed}
+                        data-src={mapsEmbed}
                         title="Ubicación del taller en Google Maps"
                         loading="lazy"
                         referrerpolicy="no-referrer-when-downgrade"
@@ -347,6 +347,7 @@ const year = new Date().getFullYear();
     }
 
     // Panel de contacto: se abre desde el header y se cierra con Escape, con el botón o clic afuera.
+    // El mapa se carga recién al abrir el panel, para que el iframe nunca se cree oculto.
     function setupContactPanel() {
         const toggle = document.getElementById("contact-toggle");
         const panel = document.getElementById("contact-panel");
@@ -356,6 +357,15 @@ const year = new Date().getFullYear();
         const setOpen = (open: boolean) => {
             panel.hidden = !open;
             toggle.setAttribute("aria-expanded", String(open));
+
+            if (open) {
+                const map =
+                    panel.querySelector<HTMLIFrameElement>(".map-frame");
+                if (map && !map.getAttribute("src") && map.dataset.src) {
+                    map.src = map.dataset.src;
+                }
+            }
+
             if (open && !reduceMotion()) {
                 gsap.fromTo(
                     panel,
