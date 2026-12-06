@@ -8,14 +8,17 @@ export const prerender = false;
 const category = getCategory(Astro.params.slug ?? "");
 if (!category) return new Response("Categoría no encontrada", { status: 404 });
 
+const ref = (Astro.url.searchParams.get("ref") ?? "").slice(0, 80);
+
 const [row] = (await sql`
   SELECT MIN(base_price) AS min_price
   FROM products
-  WHERE category = ${category.slug} AND active = true
+  WHERE category = ${category.slug} AND active = true AND on_request = false
 `) as { min_price: string | null }[];
 
 const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
-const minPrice = row?.min_price ? Number(row.min_price) : null;
+const minPrice =
+    row?.min_price && Number(row.min_price) > 0 ? Number(row.min_price) : null;
 
 const priceText =
     category.priceNote ??
@@ -24,6 +27,7 @@ const priceText =
         : "");
 
 const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
+const initialDetail = ref ? `Quiero una piñata como "${ref}". ` : "";
 ---
 
 <Base title={`Personalizar · ${category.name}`}>
@@ -69,13 +73,17 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
                         maxlength="600"
                         required
                         placeholder="Ej: tubo con la cara de mi vecina, colores rosa y dorado, para un cumple de 7 años"
-                    ></textarea>
+                    >{initialDetail}</textarea>
                     <div class="textbox-foot">
                         <span class="char-count" id="char-count">
-                            0/600
+                            {initialDetail.length}/600
                         </span>
                         <span class="progress">
-                            <span class="progress-bar" id="progress-bar"></span>
+                            <span
+                                class="progress-bar"
+                                id="progress-bar"
+                                style={`width: ${(initialDetail.length / 600) * 100}%`}
+                            ></span>
                         </span>
                     </div>
                 </div>
@@ -120,7 +128,7 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
                 type="submit"
                 class="btn btn-send btn-block"
                 id="custom-submit"
-                disabled
+                disabled={initialDetail.trim().length < 10}
             >
                 Pedir por WhatsApp
             </button>
@@ -300,7 +308,6 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         color: var(--color-primary);
     }
 
-    /* Encabezado con identidad */
     .hero {
         display: grid;
         gap: var(--space-xs);
@@ -338,7 +345,6 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         font-weight: 600;
     }
 
-    /* Pasos */
     .steps {
         list-style: none;
         margin: 0 0 var(--space-lg);
@@ -372,7 +378,6 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         font-weight: 800;
     }
 
-    /* Formulario */
     .form {
         display: grid;
         gap: var(--space-lg);
@@ -393,7 +398,6 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         color: var(--color-muted);
     }
 
-    /* Caja de texto */
     .textbox {
         display: grid;
         gap: 8px;
@@ -455,7 +459,6 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
     }
     .progress-bar {
         display: block;
-        width: 0;
         height: 100%;
         border-radius: inherit;
         background: linear-gradient(
@@ -475,7 +478,6 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         white-space: nowrap;
     }
 
-    /* Zona de imagen */
     .dropzone {
         position: relative;
         display: grid;
@@ -556,7 +558,6 @@ const whatsapp = import.meta.env.PUBLIC_WHATSAPP_NUMBER ?? "";
         text-decoration: underline;
     }
 
-    /* Botón de envío */
     .btn-send {
         background: linear-gradient(135deg, #25d366, #128c7e);
         color: #fff;

@@ -8,17 +8,25 @@ export const prerender = false;
 const category = getCategory(Astro.params.slug ?? "");
 if (!category) return new Response("Categoría no encontrada", { status: 404 });
 
-const onlyCustom = category.slug === "personalizadas";
-
 const [row] = (await sql`
   SELECT COUNT(*)::int AS total, MIN(base_price) AS min_price
   FROM products
-  WHERE category = ${category.slug} AND active = true
+  WHERE category = ${category.slug} AND active = true AND on_request = false
 `) as { total: number; min_price: string | null }[];
 
-const hasCatalog = !onlyCustom && (row?.total ?? 0) > 0;
+const [requestRow] = (await sql`
+  SELECT COUNT(*)::int AS total
+  FROM products
+  WHERE category = ${category.slug} AND active = true AND on_request = true
+`) as { total: number }[];
+
+const hasCatalog = (row?.total ?? 0) > 0;
+const hasRequestCatalog = (requestRow?.total ?? 0) > 0;
 const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
-const from = row?.min_price ? `Desde ${fmt(Number(row.min_price))}` : "";
+const from =
+    row?.min_price && Number(row.min_price) > 0
+        ? `Desde ${fmt(Number(row.min_price))}`
+        : "";
 ---
 
 <Base title={category.name}>
@@ -30,7 +38,7 @@ const from = row?.min_price ? `Desde ${fmt(Number(row.min_price))}` : "";
         <p class="lead">{category.description}</p>
 
         <div class="grid choices">
-            {hasCatalog && (
+            {(hasCatalog || hasRequestCatalog) && (
                 <a
                     href={`/categoria/${category.slug}/catalogo`}
                     class="card choice"
@@ -41,8 +49,9 @@ const from = row?.min_price ? `Desde ${fmt(Number(row.min_price))}` : "";
                     </span>
                     <h2>Catálogo</h2>
                     <p>
-                        Piñatas ya diseñadas, listas para elegir y agregar al
-                        carrito.
+                        {hasCatalog
+                            ? "Piñatas ya diseñadas, listas para elegir y agregar al carrito."
+                            : "Diseños para inspirarte. Pedí presupuesto de cada uno."}
                     </p>
                     {from && <p class="choice-price">{from}</p>}
                 </a>

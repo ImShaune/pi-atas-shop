@@ -9,19 +9,22 @@ const category = getCategory(Astro.params.slug ?? "");
 if (!category) return new Response("Categoría no encontrada", { status: 404 });
 
 const products = (await sql`
-  SELECT id, slug, name, base_price, image_url
+  SELECT id, slug, name, base_price, image_url, on_request
   FROM products
   WHERE category = ${category.slug} AND active = true
-  ORDER BY name
+  ORDER BY on_request, name
 `) as {
     id: number;
     slug: string;
     name: string;
     base_price: string;
     image_url: string | null;
+    on_request: boolean;
 }[];
 
 const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
+const budgetHref = (name: string) =>
+    `/categoria/${category.slug}/personalizar?ref=${encodeURIComponent(name)}`;
 ---
 
 <Base title={`Catálogo · ${category.name}`}>
@@ -63,20 +66,39 @@ const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
                         </a>
 
                         <h3>{p.name}</h3>
-                        <p class="price">{fmt(p.base_price)}</p>
 
-                        <div class="card-actions">
-                            <button
-                                type="button"
-                                class="btn btn-primary"
-                                data-add={p.id}
-                            >
-                                Agregar al carrito
-                            </button>
-                            <a href={`/productos/${p.slug}`} class="customize">
-                                Personalizar
-                            </a>
-                        </div>
+                        {p.on_request ? (
+                            <>
+                                <p class="price price-request">
+                                    Precio a consultar
+                                </p>
+                                <a
+                                    href={budgetHref(p.name)}
+                                    class="btn btn-primary"
+                                >
+                                    Pedir presupuesto
+                                </a>
+                            </>
+                        ) : (
+                            <>
+                                <p class="price">{fmt(p.base_price)}</p>
+                                <div class="card-actions">
+                                    <button
+                                        type="button"
+                                        class="btn btn-primary"
+                                        data-add={p.id}
+                                    >
+                                        Agregar al carrito
+                                    </button>
+                                    <a
+                                        href={`/productos/${p.slug}`}
+                                        class="customize"
+                                    >
+                                        Personalizar
+                                    </a>
+                                </div>
+                            </>
+                        )}
                     </article>
                 ))}
             </div>
@@ -160,6 +182,7 @@ const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
         width: 100%;
         height: 100%;
         object-fit: cover;
+        font-size: 0;
         transition: transform 0.3s ease;
     }
     .product-media:hover img {
@@ -175,6 +198,10 @@ const fmt = (n: string | number) => `$${Number(n).toLocaleString("es-AR")}`;
         font-weight: 600;
         color: var(--color-primary);
         margin: 0 0 var(--space-xs);
+    }
+    .price-request {
+        font-size: 1rem;
+        color: var(--color-muted);
     }
     .card-actions {
         display: grid;

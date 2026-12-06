@@ -8,7 +8,7 @@ export const prerender = false;
 const rows = (await sql`
   SELECT category, MIN(base_price) AS min_price
   FROM products
-  WHERE active = true
+  WHERE active = true AND on_request = false
   GROUP BY category
 `) as { category: string; min_price: string }[];
 
@@ -20,13 +20,11 @@ const fmt = (n: number) => `$${n.toLocaleString("es-AR")}`;
 function priceLine(c: Category): string {
 	if (c.priceNote) return c.priceNote;
 	const min = minByCategory.get(c.slug);
-	return min !== undefined ? `Desde ${fmt(min)}` : "Consultar";
+	return min !== undefined && min > 0 ? `Desde ${fmt(min)}` : "Consultar";
 }
 
 function categoryHref(c: Category): string {
-	return c.slug === "personalizadas"
-		? `/categoria/${c.slug}/personalizar`
-		: `/categoria/${c.slug}/catalogo`;
+	return `/categoria/${c.slug}`;
 }
 ---
 
@@ -55,11 +53,7 @@ function categoryHref(c: Category): string {
 					<h2>{c.name}</h2>
 					<p class="category-desc">{c.description}</p>
 					<p class="price">{priceLine(c)}</p>
-					<span class="btn btn-primary">
-						{c.slug === "personalizadas"
-							? "Personalizar"
-							: "Ver catálogo"}
-					</span>
+					<span class="btn btn-primary">Ver opciones</span>
 				</a>
 			))}
 		</div>
